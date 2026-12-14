@@ -1,0 +1,818 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#d9822b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="FamilySnap">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<title>FamilySnap — Find your photos in the family Drive</title>
+<script src="https://accounts.google.com/gsi/client" async></script>
+<script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.13/dist/face-api.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<style>
+:root{--bg:#faf7f2;--panel:#fff;--line:#e8e1d6;--text:#2a241d;--mute:#8a7f72;--acc:#d9822b;--acc2:#b85c1f;--ok:#3a9a6a;--r:14px}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--text);line-height:1.5}
+button{font:inherit;cursor:pointer;border:1px solid var(--line);border-radius:10px;padding:9px 15px;background:#fff;color:var(--text)}
+button.p{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
+button:disabled{opacity:.5;cursor:not-allowed}
+input{font:inherit;border:1px solid var(--line);border-radius:10px;padding:10px 12px;width:100%;background:#fff}
+nav{display:flex;align-items:center;justify-content:space-between;padding:14px 24px;border-bottom:1px solid var(--line);background:#fff;position:sticky;top:0;z-index:10}
+.logo{font-weight:800;font-size:20px}.logo b{color:var(--acc)}
+.wrap{max-width:1180px;margin:0 auto;padding:22px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:20px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.status{font-size:13px;color:var(--mute)}
+h2{font-size:22px;margin-bottom:6px}
+label.f{display:block;font-size:13px;font-weight:600;margin:14px 0 6px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}.seg button{border:0;border-radius:0}.seg button.on{background:var(--acc);color:#fff}
+.people{display:flex;gap:14px;flex-wrap:wrap;margin:6px 0}
+.person{text-align:center;cursor:pointer;width:84px}
+.person .av{width:68px;height:68px;border-radius:50%;object-fit:cover;border:3px solid transparent;display:block;margin:0 auto;background:#eee}
+.person.on .av{border-color:var(--acc)}
+.person span{font-size:12px;display:block;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.person.add .av{display:flex;align-items:center;justify-content:center;font-size:28px;color:var(--mute);border:2px dashed var(--line)}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin:14px 0 8px}.tabs button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+.gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.ph{position:relative;aspect-ratio:1;border-radius:10px;overflow:hidden;background:#eee;cursor:pointer}
+.ph img{width:100%;height:100%;object-fit:cover;display:block}
+.ph .nm{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:8px;font-size:11px;color:var(--mute);text-align:center;word-break:break-all}
+.ph .cbx{position:absolute;top:0;left:0;padding:8px;z-index:2;cursor:pointer;line-height:0}
+.ph .cbx input{width:22px;height:22px;accent-color:var(--acc);cursor:pointer;filter:drop-shadow(0 0 2px rgba(0,0,0,.6))}
+.ph.sel{outline:3px solid var(--acc);outline-offset:-3px}.ph.sel img{opacity:.85}
+.selbar{position:sticky;bottom:12px;margin-top:14px;background:#2a241d;color:#fff;border-radius:14px;padding:10px 14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;z-index:5;box-shadow:0 6px 24px rgba(0,0,0,.25)}
+.selbar button{border-color:#4a4035;background:#3a322a;color:#fff}.selbar button.p{background:var(--acc);border-color:var(--acc)}
+.selbar .n{font-weight:700;margin-right:auto}
+.bar{height:6px;background:#eee;border-radius:4px;overflow:hidden;margin-top:6px}.bar i{display:block;height:100%;width:0;background:var(--acc);transition:width .3s}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.8);display:none;align-items:center;justify-content:center;z-index:50;padding:18px}
+.modal.on{display:flex}.modal .box{background:#fff;border-radius:18px;padding:22px;max-width:480px;width:100%}
+.lb img{max-width:94vw;max-height:80vh;border-radius:10px;display:block}
+.lb .acts{display:flex;gap:8px;justify-content:center;margin-top:10px}
+video{width:100%;border-radius:12px;background:#000}
+.hide{display:none!important}
+.empty{color:var(--mute);text-align:center;padding:40px;grid-column:1/-1}
+details{margin-top:14px}summary{cursor:pointer;font-weight:600}
+details ol{margin:10px 0 0 20px;font-size:14px;color:#4a4035}details li{margin-bottom:6px}
+code{background:#f3ede4;padding:1px 5px;border-radius:5px;font-size:12px}
+.opt input{width:auto;margin-right:6px;accent-color:var(--acc)}.opt{display:block;border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:10px;cursor:pointer}.opt:has(input:checked){border-color:var(--acc);background:#fff7ee}
+.toolbar{margin-bottom:6px}input[type=range]{accent-color:var(--acc);padding:0;border:0}.thr input{width:120px;vertical-align:middle}
+.hint{margin-bottom:8px}.mobHint{display:none}
+/* Lightbox (full screen) */
+.modal.lb{background:#000;flex-direction:column;padding:0;justify-content:center}
+.lbTop{position:absolute;top:0;left:0;right:0;display:flex;align-items:center;gap:12px;padding:calc(10px + env(safe-area-inset-top)) 14px 10px;color:#ddd;font-size:13px;background:linear-gradient(#000a,#0000);z-index:2}
+.lbTop #lbName{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lbX{background:none;border:0;color:#fff;font-size:22px;padding:6px 10px}
+.lbStage{flex:1;width:100%;display:flex;align-items:center;justify-content:center;overflow:hidden;touch-action:pan-y pinch-zoom}
+.lb img{max-width:100%;max-height:calc(100vh - 140px);max-height:calc(100dvh - 140px);object-fit:contain;border-radius:0;transition:transform .2s}
+.lbNav{position:absolute;top:50%;transform:translateY(-50%);background:rgba(255,255,255,.15);border:0;color:#fff;font-size:34px;width:48px;height:64px;border-radius:12px;z-index:2}
+.lbNav.prev{left:10px}.lbNav.next{right:10px}
+.lb .acts{display:flex;gap:8px;justify-content:center;padding:10px 12px calc(12px + env(safe-area-inset-bottom));width:100%}
+.lb .acts button{white-space:nowrap;padding:9px 10px;font-size:14px;background:#2a2a2a;border-color:#444;color:#fff}.lb .acts button.p{background:var(--acc);border-color:var(--acc)}
+.selbar .x{background:none;border:0;font-size:18px;padding:6px 8px}
+/* Touch devices */
+@media (hover:none){.dskHint{display:none}.mobHint{display:block}.lbNav{display:none}}
+/* Phones */
+@media (max-width:640px){
+  body{-webkit-tap-highlight-color:transparent}
+  button{min-height:42px}
+  input{font-size:16px}
+  nav{padding:calc(8px + env(safe-area-inset-top)) 14px 8px}.logo{font-size:18px}#who{display:none}
+  nav button{padding:8px 12px}
+  .wrap{padding:12px 12px calc(90px + env(safe-area-inset-bottom))}
+  .card{padding:14px;border-radius:12px}
+  h2{font-size:19px}
+  #main .card>.row:first-child{gap:8px}#main .card>.row:first-child>.row{width:100%}#main .card>.row:first-child>.row button{flex:1}
+  .people,.tabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;margin-left:-12px;margin-right:-12px;padding-left:12px;padding-right:12px;scroll-snap-type:x proximity}
+  .people::-webkit-scrollbar,.tabs::-webkit-scrollbar{display:none}
+  .people{gap:10px}.person{flex:none;width:70px}.person .av{width:58px;height:58px}
+  .tabs button{flex:none;white-space:nowrap;border-radius:20px;padding:7px 14px;min-height:36px}
+  .toolbar{flex-wrap:nowrap;justify-content:space-between}.toolbar .dsk{display:none}.thr{font-size:12px;flex:1}.thr input{width:90px}
+  .gallery{grid-template-columns:repeat(3,1fr);gap:3px;margin:0 -12px}
+  .ph{border-radius:0}
+  .ph .cbx{padding:6px}.ph .cbx input{width:20px;height:20px}
+  .selbar{position:fixed;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));margin:0;padding:8px 10px;gap:6px;flex-wrap:nowrap}
+  .selbar button{padding:8px 12px;min-height:40px}
+  .modal:not(.lb){align-items:flex-end;padding:0}
+  .modal:not(.lb) .box{border-radius:20px 20px 0 0;max-height:92vh;overflow:auto;padding:20px 16px calc(20px + env(safe-area-inset-bottom));animation:up .22s ease-out}
+  .modal .box .row button{flex:1}
+  .seg{display:flex}.seg button{flex:1;font-size:13px;padding:10px 6px}
+  .lb .acts button{flex:1}
+  .toast{bottom:calc(80px + env(safe-area-inset-bottom));width:max-content;max-width:90vw;text-align:center}
+}
+@keyframes up{from{transform:translateY(100%)}to{transform:none}}
+.crop{width:64px;height:64px;border-radius:50%;background-color:#eee;background-repeat:no-repeat;flex:none}
+.av.ini{display:flex;align-items:center;justify-content:center;font-weight:700;font-size:20px;color:#fff;background:#c9a27a}
+.person .av.crop{width:68px;height:68px;border:3px solid transparent}.person.on .av.crop{border-color:var(--acc)}
+.cl{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.cl .faces{display:flex;gap:6px}.cl .faces .crop{width:56px;height:56px}
+.cl .meta{flex:1;min-width:150px}.cl input{font-size:16px}
+.cl .cnt{font-size:12px;color:var(--mute)}
+.cl.skip{opacity:.4}
+.findbar{position:sticky;bottom:-22px;margin:14px -22px -22px;padding:12px 22px calc(12px + env(safe-area-inset-bottom));background:#fff;border-top:1px solid var(--line);flex-wrap:nowrap}.findbar button{white-space:nowrap}
+@media (max-width:640px){.findbar{bottom:calc(-20px - env(safe-area-inset-bottom));margin:14px -16px calc(-20px - env(safe-area-inset-bottom));padding:12px 16px calc(12px + env(safe-area-inset-bottom))}.person .av.crop{width:58px;height:58px}.cl .faces .crop{width:48px;height:48px}}
+.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#2a241d;color:#fff;padding:10px 18px;border-radius:10px;z-index:60;opacity:0;transition:.3s;pointer-events:none}.toast.on{opacity:1}
+</style>
+</head>
+<body>
+<nav>
+  <div class="logo">Family<b>Snap</b></div>
+  <div class="row"><span class="status" id="who"></span><button id="btnSettings" onclick="showSetup()">Settings</button></div>
+</nav>
+
+<!-- SETUP -->
+<section id="setup" class="wrap" style="max-width:640px">
+  <div class="card">
+    <h2>Connect the family Drive folder</h2>
+    <p class="status">Photos stay in Google Drive. Face matching runs only on this device; no other server sees the photos.</p>
+
+    <label class="f">Access mode</label>
+    <div class="seg"><button id="mOauth" class="on" onclick="setMode('oauth')">Private (Google sign-in)</button><button id="mKey" onclick="setMode('key')">Link-shared folder (API key)</button></div>
+    <p class="status" id="modeHelp" style="margin-top:6px"></p>
+
+    <div id="fOauth"><label class="f">OAuth Client ID</label><input id="clientId" placeholder="xxxx.apps.googleusercontent.com"></div>
+    <div id="fKey" class="hide"><label class="f">API key</label><input id="apiKey" placeholder="AIza..."></div>
+
+    <label class="f">Family photos folder (Drive link or ID)</label>
+    <input id="folder" placeholder="https://drive.google.com/drive/folders/...">
+
+    <label class="f" style="display:flex;gap:8px;align-items:center;font-weight:400"><input type="checkbox" id="gmailOnly" style="width:auto" checked> Allow only @gmail.com accounts</label>
+    <label class="f" style="display:flex;gap:8px;align-items:center;font-weight:400"><input type="checkbox" id="fastScan" style="width:auto"> Fast scan (about 3× quicker; may miss small faces in big group photos)</label>
+    <div class="row" style="margin-top:18px"><button class="p" onclick="saveSetup()">Connect & load photos</button><button onclick="copyInvite()">Copy family invite link</button></div>
+    <p class="status" style="margin-top:8px">The invite link carries these settings, so family members only tap the link and sign in. It contains no passwords and no photos.</p>
+
+    <details>
+      <summary>One-time setup (≈10 min, free)</summary>
+      <ol>
+        <li>Put all family photos in one Drive folder. Subfolders (e.g. <code>Diwali 2026</code>) become tabs.</li>
+        <li>Go to <code>console.cloud.google.com</code> → create a project → <b>APIs & Services → Library</b> → enable <b>Google Drive API</b>.</li>
+        <li><b>Private mode:</b> OAuth consent screen → External → keep it in <b>Testing</b> → add each family member's Gmail as a <b>test user</b> (100 max). Then Credentials → Create <b>OAuth client ID</b> → Web application → under Authorized JavaScript origins, add the address where you host this file (e.g. <code>https://yourname.github.io</code> or <code>http://localhost:8080</code>). Share the Drive folder with the same Gmail IDs as <b>Viewer</b>.</li>
+        <li><b>Link mode:</b> Credentials → Create <b>API key</b> → restrict it to the Drive API. Set the folder to <i>Anyone with the link → Viewer</i>. Simpler, but anyone who gets the link can open the folder.</li>
+        <li>Host this file for free on GitHub Pages so family can open it on their phones. Google sign-in won't work from a file opened directly from disk.</li>
+      </ol>
+    </details>
+  </div>
+</section>
+
+<!-- MAIN -->
+<section id="main" class="wrap hide">
+  <div class="card">
+    <div class="row" style="justify-content:space-between">
+      <div><h2 id="title">Family photos</h2><span class="status" id="meta"></span></div>
+      <div class="row"><button id="btnConnect" class="p hide" onclick="connect(true)">Sign in with Google</button><button onclick="refresh()">Rescan Drive</button><button onclick="$('localDir').click()" title="Pick the same photos folder on this computer (e.g. D:\Photos). Much faster than scanning from Drive.">Scan from computer</button><input type="file" id="localDir" webkitdirectory directory multiple hidden><button id="btnShareIdx" onclick="saveSharedIndex(true)" title="Saves face-scan results into the Drive folder so family phones skip scanning">Save scan for family</button></div>
+    </div>
+    <div id="noAccess" class="hide" style="background:#fff3e6;border:1px solid #f0c9a0;border-radius:12px;padding:14px;margin-top:12px">
+      <b>You don't have access to the family photos yet.</b>
+      <p class="status" style="margin:4px 0 10px">Tap below, then tap <b>Request access</b> on the Google Drive page. The family admin gets an email and approves it. Then come back here and tap Rescan Drive.</p>
+      <div class="row"><button class="p" onclick="window.open('https://drive.google.com/drive/folders/'+S.cfg.folderId,'_blank')">Request access</button><button onclick="signOut()">Use another Gmail</button></div>
+    </div>
+    <div id="progWrap" class="hide"><div class="status" id="prog"></div><div class="bar"><i id="progBar"></i></div></div>
+    <div class="row" style="justify-content:space-between;margin-top:14px"><label class="f" style="margin:0">Whose photos?</label>
+      <div class="row" style="gap:6px"><button onclick="openBulk()">Family list</button><button class="p" id="btnFind" onclick="openFind()">Find people</button></div></div>
+    <div class="people" id="people"></div>
+    <p class="status" id="faceHelp">Add a person with a selfie. Their photos appear in their own tab.</p>
+  </div>
+
+  <div class="tabs" id="tabs"></div>
+  <div class="row toolbar">
+    <label class="status thr">Match strictness <input type="range" id="thr" min="0.35" max="0.65" step="0.01" value="0.5"></label>
+    <button class="dsk" onclick="selectAll()">Select all</button><button class="dsk" onclick="clearSel()">Clear</button>
+    <button class="p dsk" id="dlBtn" onclick="openDl('sel')" disabled>Download selected (0)</button>
+    <button class="p" id="dlAllBtn" onclick="openDl('all')">Download all</button>
+  </div>
+  <p class="status hint dskHint">Tick the box on a photo to select it. Shift-click to select a range. While anything is selected, tapping a photo selects it instead of opening it.</p>
+  <p class="status hint mobHint">Long-press a photo to start selecting. Then tap more photos to add them.</p>
+  <div class="gallery" id="gallery"></div>
+  <div class="selbar hide" id="selbar">
+    <button class="x" onclick="clearSel()" aria-label="Clear selection">✕</button>
+    <span class="n" id="selN">0 selected</span>
+    <button onclick="selectAll()">All</button>
+    <button class="p" onclick="quickDl('hd')">HD</button>
+    <button class="p" onclick="quickDl('std')">Standard</button>
+  </div>
+</section>
+
+<!-- Bulk names -->
+<div class="modal" id="mBulk"><div class="box">
+  <h2>Family list</h2>
+  <p class="status">One name per line. Profiles are created without faces. Then use <b>Find people</b> to match a face to each name.</p>
+  <textarea id="bulkNames" rows="10" placeholder="Aai&#10;Baba&#10;Riya&#10;Kaka&#10;…" style="width:100%;font:inherit;font-size:16px;border:1px solid var(--line);border-radius:10px;padding:10px;margin-top:10px"></textarea>
+  <div class="row" style="margin-top:12px"><button class="p" onclick="saveBulk()">Create profiles</button><button onclick="closeM('mBulk')">Cancel</button></div>
+</div></div>
+<!-- Find people (face groups) -->
+<div class="modal" id="mFind"><div class="box" style="max-width:640px">
+  <h2>Find people</h2>
+  <p class="status" id="findSub">Faces that look alike are grouped. Name each group — pick from your family list or type a new name. Skip strangers.</p>
+  <datalist id="nameList"></datalist>
+  <div id="clusters" style="margin-top:10px"></div>
+  <div class="row findbar"><button class="p" onclick="saveClusters()">Save names</button><button id="findMore" onclick="moreClusters()">More groups</button><button onclick="closeM('mFind')">Close</button></div>
+</div></div>
+<!-- Add person -->
+<div class="modal" id="mAdd"><div class="box">
+  <h2 id="addTitle">Add family member</h2>
+  <input id="pName" placeholder="Name (e.g. Aai, Riya)" style="margin:10px 0">
+  <video id="vid" autoplay playsinline muted class="hide"></video>
+  <p class="status" id="addStatus">Clear, front-facing photo works best. You can add more photos later to improve matches.</p>
+  <div class="row" style="margin-top:12px">
+    <button class="p" id="camBtn" onclick="camToggle()">Use camera</button>
+    <button onclick="$('pFile').click()">Upload photo</button>
+    <input type="file" id="pFile" accept="image/*" hidden>
+    <button onclick="closeAdd()">Cancel</button>
+  </div>
+</div></div>
+
+<div class="modal lb" id="mLb">
+  <div class="lbTop"><span id="lbCount"></span><span id="lbName"></span><button class="lbX" onclick="closeLb()" aria-label="Close">✕</button></div>
+  <button class="lbNav prev" onclick="lbStep(-1)" aria-label="Previous">‹</button>
+  <div class="lbStage" id="lbStage"><img id="lbImg" alt=""></div>
+  <button class="lbNav next" onclick="lbStep(1)" aria-label="Next">›</button>
+  <div class="acts"><button id="lbDl" class="p">HD</button><button id="lbDlS" class="p">Standard</button><button id="lbTag">Tag</button><button id="lbDrive">Drive</button></div>
+</div>
+<!-- Download dialog -->
+<div class="modal" id="mDl"><div class="box">
+  <h2 id="dlTitle">Download</h2>
+  <p class="status" id="dlSub"></p>
+  <label class="opt"><input type="radio" name="q" value="hd" checked> <b>HD (original)</b><br><span class="status">Full resolution, exactly as uploaded. Best for printing. ~3–10 MB per photo.</span></label>
+  <label class="opt"><input type="radio" name="q" value="std"> <b>Standard</b><br><span class="status">2048 px on the long side, JPEG. Good for phones and WhatsApp. ~0.4–0.8 MB per photo.</span></label>
+  <p class="status" id="dlNote" style="margin-top:8px"></p>
+  <div id="dlProgWrap" class="hide"><div class="status" id="dlProg"></div><div class="bar"><i id="dlBar"></i></div></div>
+  <div class="row" style="margin-top:14px"><button class="p" id="dlGo" onclick="startDl()">Start download</button><button class="p hide" id="dlShare">Save to phone</button><button id="dlCancel" onclick="cancelDl()">Cancel</button></div>
+</div></div>
+<div class="toast" id="toast"></div>
+
+<script>
+const $=id=>document.getElementById(id);
+const API='https://www.googleapis.com/drive/v3/files';
+const SCOPE='https://www.googleapis.com/auth/drive.readonly';
+const MODEL_URL='https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.13/model/';
+const S={cfg:load('fs_cfg',{mode:'oauth',clientId:'',apiKey:'',folderId:''}),token:null,tokenExp:0,photos:[],folders:[],
+  people:load('fs_people',[]),tab:'all',sel:new Set(),addIdx:null,stream:null};
+
+function load(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}}
+function save(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}
+function toast(t){const e=$('toast');e.textContent=t;e.classList.add('on');setTimeout(()=>e.classList.remove('on'),2500)}
+function closeM(id){$(id).classList.remove('on')}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+
+// ---------- IndexedDB cache (face index + thumbnails, per device) ----------
+let dbP=null;
+function db(){if(!dbP)dbP=new Promise((res,rej)=>{const r=indexedDB.open('familysnap',1);r.onupgradeneeded=()=>r.result.createObjectStore('idx');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});return dbP}
+async function cget(k){try{const d=await db();return await new Promise(r=>{const q=d.transaction('idx').objectStore('idx').get(k);q.onsuccess=()=>r(q.result);q.onerror=()=>r(null)})}catch{return null}}
+async function cput(k,v){try{const d=await db();d.transaction('idx','readwrite').objectStore('idx').put(v,k)}catch{}}
+
+// ---------- Setup ----------
+function setMode(m){S.cfg.mode=m;$('mOauth').classList.toggle('on',m==='oauth');$('mKey').classList.toggle('on',m==='key');
+  $('fOauth').classList.toggle('hide',m!=='oauth');$('fKey').classList.toggle('hide',m!=='key');
+  $('modeHelp').textContent=m==='oauth'?'Only Google accounts you share the folder with can see photos. Recommended for family.':'Anyone holding the folder link can view it. Easier setup and works from a local file.'}
+function showSetup(){$('setup').classList.remove('hide');$('main').classList.add('hide');
+  $('clientId').value=S.cfg.clientId;$('gmailOnly').checked=S.cfg.gmailOnly!==false;$('fastScan').checked=!!S.cfg.fast;$('apiKey').value=S.cfg.apiKey;$('folder').value=S.cfg.folderId;setMode(S.cfg.mode)}
+function parseFolder(s){s=s.trim();const m=s.match(/folders\/([\w-]+)/)||s.match(/[?&]id=([\w-]+)/);return m?m[1]:s}
+function saveSetup(){
+  const c=S.cfg;c.gmailOnly=$('gmailOnly').checked;c.fast=$('fastScan').checked;c.clientId=$('clientId').value.trim();c.apiKey=$('apiKey').value.trim();c.folderId=parseFolder($('folder').value);
+  if(!c.folderId)return toast('Folder link needed');
+  if(c.mode==='oauth'&&!c.clientId)return toast('Client ID needed');
+  if(c.mode==='key'&&!c.apiKey)return toast('API key needed');
+  if(c.mode==='oauth'&&location.protocol==='file:')toast('Google sign-in needs this page hosted (GitHub Pages / localhost)');
+  save('fs_cfg',c);openMain();
+  if(c.mode==='oauth')connect(true);else refresh();
+}
+function openMain(){$('setup').classList.add('hide');$('main').classList.remove('hide');$('btnShareIdx').textContent=S.cfg.mode==='key'?'Export scan file':'Save scan for family';renderPeople();render()}
+
+// ---------- Auth ----------
+let tokenClient=null,tokenWait=null;
+function connect(interactive){
+  if(S.cfg.mode!=='oauth')return refresh();
+  if(!window.google?.accounts?.oauth2){toast('Google sign-in still loading — try again');return}
+  if(!tokenClient)tokenClient=google.accounts.oauth2.initTokenClient({client_id:S.cfg.clientId,scope:SCOPE,callback:r=>{
+    if(r.error){toast('Sign-in failed: '+r.error);return}
+    S.token=r.access_token;S.tokenExp=Date.now()+(r.expires_in-60)*1000;S.tokResp=r;$('btnConnect').classList.add('hide');
+    if(S.writeWait){const w=S.writeWait;S.writeWait=null;w(r);return}
+    afterSignIn();}});
+  tokenClient.requestAccessToken({prompt:S.token?'':'consent'});
+}
+async function afterSignIn(){
+  try{const a=await api('https://www.googleapis.com/drive/v3/about?fields=user(emailAddress,displayName)');const em=(a.user?.emailAddress||'').toLowerCase();
+    if(S.cfg.gmailOnly!==false&&!/@gmail\.com$|@googlemail\.com$/.test(em)){toast('Please sign in with a Gmail account');$('who').textContent=em+' (not allowed)';signOut();return}
+    S.email=em;$('who').textContent=em;}catch(e){if(e.message==='auth')return}
+  refresh();
+}
+function signOut(){try{if(S.token)google.accounts.oauth2.revoke(S.token,()=>{})}catch{}S.token=null;S.email=null;$('who').textContent='';$('noAccess').classList.add('hide');
+  S.photos=[];S.folders=[];render();$('btnConnect').classList.remove('hide');$('btnConnect').textContent='Sign in with Google'}
+function needAuth(){S.token=null;$('btnConnect').classList.remove('hide');$('btnConnect').textContent='Sign in again';toast('Session expired — sign in again')}
+async function api(url,asBlob){
+  const u=new URL(url);const h={};
+  if(S.cfg.mode==='key')u.searchParams.set('key',S.cfg.apiKey);
+  else{if(!S.token||Date.now()>S.tokenExp){needAuth();throw new Error('auth')}h.Authorization='Bearer '+S.token}
+  const r=await fetch(u,{headers:h});
+  if(r.status===401){needAuth();throw new Error('auth')}
+  if(!r.ok){const t=await r.text();throw new Error(r.status+' '+t.slice(0,200))}
+  return asBlob?r.blob():r.json();
+}
+
+const WRITE_SCOPE='https://www.googleapis.com/auth/drive.file';
+function canWrite(){try{return S.cfg.mode==='oauth'&&S.tokResp&&google.accounts.oauth2.hasGrantedAllScopes(S.tokResp,WRITE_SCOPE)}catch{return false}}
+function askWrite(){return new Promise((res,rej)=>{if(!tokenClient)return rej(new Error('Sign in first'));S.writeWait=r=>canWrite()?res():rej(new Error('Permission not granted'));
+  tokenClient.requestAccessToken({scope:SCOPE+' '+WRITE_SCOPE,include_granted_scopes:true,prompt:''})})}
+
+// ---------- Drive listing ----------
+async function listChildren(id){
+  let out=[],pt='';
+  do{
+    const q=encodeURIComponent(`'${id}' in parents and trashed=false`);
+    const j=await api(`${API}?q=${q}&pageSize=1000&supportsAllDrives=true&includeItemsFromAllDrives=true&fields=nextPageToken,files(id,name,mimeType,size,modifiedTime,createdTime,thumbnailLink,imageMediaMetadata(time))${pt?'&pageToken='+pt:''}`);
+    out.push(...j.files);pt=j.nextPageToken||'';
+  }while(pt);
+  return out;
+}
+async function walk(id,path,depth,acc){
+  const kids=await listChildren(id);
+  for(const f of kids){
+    if(f.mimeType==='application/vnd.google-apps.folder'){if(depth<3)await walk(f.id,path?path+' / '+f.name:f.name,depth+1,acc)}
+    else if(depth===0&&f.name===INDEX_NAME){if(!S.indexFile||f.modifiedTime>S.indexFile.mtime)S.indexFile={id:f.id,mtime:f.modifiedTime}}
+    else if(f.mimeType.startsWith('image/'))acc.push({id:f.id,name:f.name,size:+f.size||0,folder:path||'Main',mtime:f.modifiedTime,tl:f.thumbnailLink||null,
+      ts:Date.parse((f.imageMediaMetadata?.time||'').replace(/^(\d{4}):(\d\d):(\d\d)/,'$1-$2-$3'))||Date.parse(f.createdTime)||0,desc:null,thumb:null,bad:false});
+  }
+  return acc;
+}
+
+let busy=false;
+async function refresh(){
+  if(busy)return;busy=true;
+  try{
+    prog('Reading Drive folder…',0);S.indexFile=null;
+    const photos=await walk(S.cfg.folderId,'',0,[]);
+    photos.sort((a,b)=>b.ts-a.ts);
+    S.photos.forEach(p=>p.thumb&&URL.revokeObjectURL(p.thumb));
+    S.photos=photos;S.folders=[...new Set(photos.map(p=>p.folder))].sort();
+    render();await loadSharedIndex();render();await indexAll();
+    $('noAccess').classList.add('hide');
+  }catch(e){if(e.message!=='auth'){prog('');
+    if(/^(404|403)/.test(e.message)&&S.cfg.mode==='oauth'&&!S.photos.length)$('noAccess').classList.remove('hide');
+    else toast('Drive error: '+e.message);console.error(e)}}
+  busy=false;
+}
+function prog(t,pct){$('progWrap').classList.toggle('hide',!t);$('prog').textContent=t||'';$('progBar').style.width=(pct||0)+'%'}
+
+// ---------- Face indexing ----------
+const INDEX_NAME='familysnap-faces.json', QS=300;   // descriptors stored as int8 (×300): ~170 bytes per face
+let modelsP=null,tinyP=null;
+function models(){if(!modelsP)modelsP=(async()=>{
+  try{await faceapi.tf.setBackend('webgl');await faceapi.tf.ready()}catch{}
+  await Promise.all([faceapi.nets.ssdMobilenetv1.loadFromUri(MODEL_URL),faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL),faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL)])})();return modelsP}
+function tiny(){if(!tinyP)tinyP=faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL);return tinyP}
+function detOpts(){return S.cfg.fast?new faceapi.TinyFaceDetectorOptions({inputSize:608,scoreThreshold:.45}):new faceapi.SsdMobilenetv1Options({minConfidence:.5})}
+async function detect(src){await models();if(S.cfg.fast)await tiny();
+  const r=await faceapi.detectAllFaces(src,detOpts()).withFaceLandmarks().withFaceDescriptors();
+  const W=src.width,H=src.height,k=v=>Math.round(v*1000);
+  return{desc:r.map(x=>Array.from(x.descriptor)),boxes:r.map(x=>{const b=x.detection.box;return[k(b.x/W),k(b.y/H),k(b.width/W),k(b.height/H)]}),ar:Math.round(W/H*1000)/1000}}
+function scaled(bmp,max){const s=Math.min(1,max/Math.max(bmp.width,bmp.height));const c=document.createElement('canvas');c.width=Math.round(bmp.width*s);c.height=Math.round(bmp.height*s);c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);return c}
+// If Drive's preview link is blocked in this browser, build the thumbnail from the file itself (2 at a time)
+const fixQ=[];let fixing=0;
+function thumbFail(id,img){img.remove();const p=S.photos.find(x=>x.id===id);if(!p||p.tlBad)return;p.tlBad=true;fixQ.push(p);runFix()}
+async function runFix(){while(fixing<2&&fixQ.length){const p=fixQ.shift();fixing++;
+  (async()=>{try{const b=await api(`${API}/${p.id}?alt=media&supportsAllDrives=true`,true);const bmp=await createImageBitmap(b);
+    const tb=await new Promise(r=>scaled(bmp,400).toBlob(r,'image/jpeg',.8));bmp.close?.();p.thumb=URL.createObjectURL(tb);
+    const k=ck(p);const old=await cget(k);if(old)cput(k,{...old,thumb:tb});
+    const el=document.querySelector(`.ph[data-id="${p.id}"]`);if(el&&!el.querySelector('img')){const i=new Image();i.src=p.thumb;i.style.position='relative';el.insertBefore(i,el.querySelector('.cbx'))}
+  }catch{}fixing--;runFix()})()}}
+function ck(p){return 'v2|'+p.id+'|'+p.mtime}
+function thumbUrl(p,size){return p.tl?p.tl.replace(/=s\d+(-c)?$/,'=s'+size):null}
+// int8 <-> base64 encoding for the shared index
+function encD(d){const a=new Int8Array(d.length);for(let i=0;i<d.length;i++)a[i]=Math.max(-127,Math.min(127,Math.round(d[i]*QS)));let b='';for(const x of new Uint8Array(a.buffer))b+=String.fromCharCode(x);return btoa(b)}
+function decD(s){const b=atob(s),a=new Int8Array(b.length);for(let i=0;i<b.length;i++)a[i]=(b.charCodeAt(i)<<24)>>24;return Array.from(a,x=>x/QS)}
+
+// Fastest source for scanning: Drive's own 1600px preview (no full download). Falls back to the original file.
+let cdnOk=true;
+async function fetchForScan(p){
+  if(p.tl&&cdnOk){try{const r=await fetch(thumbUrl(p,1600),{mode:'cors',credentials:'omit'});if(r.ok){const b=await r.blob();if(b.size>2000&&b.type.startsWith('image/'))return b}cdnOk=false}catch{cdnOk=false}}
+  return api(`${API}/${p.id}?alt=media&supportsAllDrives=true`,true);
+}
+async function loadSharedIndex(){
+  if(!S.indexFile)return;
+  try{prog('Loading family face scan…',5);
+    const j=await api(`${API}/${S.indexFile.id}?alt=media&supportsAllDrives=true`);
+    let n=0;for(const p of S.photos){const e=j.photos?.[p.id];if(e&&e.m===p.mtime&&p.desc==null){p.desc=(e.f||[]).map(decD);p.boxes=e.b||null;p.ar=e.a||null;p.bad=!!e.x;n++;cput(ck(p),{desc:p.desc,boxes:p.boxes,ar:p.ar,thumb:null,bad:p.bad})}}
+    // family members saved by the admin
+    let added=0;for(const pr of j.people||[]){if(!S.people.some(x=>x.name.toLowerCase()===pr.name.toLowerCase())){S.people.push({name:pr.name,avatar:pr.avatar||null,face:pr.face||null,descs:(pr.d||[]).map(decD),no:pr.no||[],yes:pr.yes||[],shared:true});added++}
+      else{const ex=S.people.find(x=>x.name.toLowerCase()===pr.name.toLowerCase());if(ex&&!ex.descs.length&&pr.d?.length){ex.descs=pr.d.map(decD);ex.face=ex.face||pr.face||null;ex.avatar=ex.avatar||pr.avatar||null;added++}}}
+    if(added){save('fs_people',S.people);renderPeople()}
+    S.sharedCount=n;
+  }catch(e){if(e.message==='auth')throw e;console.warn('index load failed',e)}
+}
+function buildIndex(){
+  const photos={};for(const p of S.photos)if(p.desc!=null)photos[p.id]={m:p.mtime,f:p.desc.map(encD),...(p.boxes?{b:p.boxes,a:p.ar}:{}),...(p.bad?{x:1}:{})};
+  return JSON.stringify({v:2,saved:new Date().toISOString(),by:S.email||'',photos,
+    people:S.people.map(pr=>({name:pr.name,avatar:pr.avatar||null,face:pr.face||null,d:pr.descs.map(encD),no:pr.no||[],yes:pr.yes||[]}))});
+}
+async function saveSharedIndex(manual){
+  const json=buildIndex();
+  if(S.cfg.mode==='key'){if(manual){saveBlob(new Blob([json],{type:'application/json'}),INDEX_NAME);toast('Upload this file into the family Drive folder (top level)')}return}
+  try{
+    if(!canWrite()){if(!manual)return;await askWrite()}
+    const h={Authorization:'Bearer '+S.token};let r;
+    if(S.indexFile){r=await fetch(`https://www.googleapis.com/upload/drive/v3/files/${S.indexFile.id}?uploadType=media&supportsAllDrives=true`,{method:'PATCH',headers:{...h,'Content-Type':'application/json'},body:json});
+      if(r.status===403||r.status===404)S.indexFile=null}   // file made by someone else → create a fresh one (newest wins)
+    if(!S.indexFile){const fd=new FormData();fd.append('metadata',new Blob([JSON.stringify({name:INDEX_NAME,parents:[S.cfg.folderId],mimeType:'application/json'})],{type:'application/json'}));
+      fd.append('file',new Blob([json],{type:'application/json'}));
+      r=await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&supportsAllDrives=true&fields=id,modifiedTime',{method:'POST',headers:h,body:fd})}
+    if(!r.ok)throw new Error(r.status===403?'Only the folder owner or an editor can save the family scan':'Save failed ('+r.status+')');
+    const j=await r.json().catch(()=>({}));if(j.id)S.indexFile={id:j.id,mtime:j.modifiedTime||new Date().toISOString()};
+    toast('Family scan saved to Drive ✓');
+  }catch(e){if(manual)toast(e.message)}
+}
+async function indexOne(p,blobP){
+  const key=ck(p);
+  try{
+    const blob=await blobP;const bmp=await createImageBitmap(blob);
+    const big=scaled(bmp,1280);let tb=null;
+    if(!p.tl||!cdnOk||p.tlBad){tb=await new Promise(r=>scaled(bmp,400).toBlob(r,'image/jpeg',.8));p.thumb=URL.createObjectURL(tb)}
+    bmp.close?.();const r=await detect(big);p.desc=r.desc;p.boxes=r.boxes;p.ar=r.ar;p.bad=false;
+    cput(key,{desc:p.desc,boxes:p.boxes,ar:p.ar,thumb:tb,bad:false});
+  }catch(e){if(e.message==='auth')throw e;p.desc=[];p.bad=true;cput(key,{desc:[],thumb:null,bad:true})}
+}
+async function indexAll(){
+  // 1) device cache
+  for(const p of S.photos)if(p.desc==null){let hit=await cget(ck(p));if(!hit&&p.size){hit=await cget(lk(p.name,p.size));if(hit){hit={...hit,thumb:null};cput(ck(p),hit)}}if(hit){p.desc=hit.desc;p.boxes=hit.boxes||null;p.ar=hit.ar||null;p.bad=hit.bad;if(hit.thumb)p.thumb=URL.createObjectURL(hit.thumb)}}
+  render();
+  const todo=S.photos.filter(p=>p.desc==null);const N=todo.length;
+  if(!N){prog('');return}
+  try{prog('Loading face models…',0);await models();if(S.cfg.fast)await tiny()}catch{prog('Face models failed to load (internet?). Browsing only.');return}
+  let lock=null;try{lock=await navigator.wakeLock?.request('screen')}catch{}
+  // 2) pipeline: up to 6 downloads in flight, faces detected one at a time on the GPU
+  const t0=Date.now();let done=0,next=0;const inflight=[];
+  const pump=()=>{while(inflight.length<6&&next<N){const p=todo[next++];const b=fetchForScan(p);b.catch(()=>{});inflight.push({p,b})}};
+  try{
+    pump();
+    while(inflight.length){const {p,b}=inflight.shift();pump();
+      await indexOne(p,b);done++;
+      const rate=(Date.now()-t0)/done,eta=Math.round(rate*(N-done)/1000);
+      prog(`Scanning faces ${done}/${N} · ~${eta>90?Math.round(eta/60)+' min':eta+' s'} left${S.sharedCount?` · ${S.sharedCount} already scanned by family`:''}`,done/N*100);
+      if(done%6===0||done===N)render();
+      if(canWrite()&&done%100===0)saveSharedIndex(false);
+    }
+  }catch(e){if(e.message!=='auth')throw e}
+  finally{try{lock?.release()}catch{}}
+  prog('');render();
+  if(canWrite())saveSharedIndex(false);
+  else if(S.cfg.mode==='oauth'&&N>20)toast('Tip: tap "Save scan for family" so others skip this scan');
+}
+
+// ---------- People ----------
+function dist(a,b){let s=0;for(let i=0;i<a.length;i++){const d=a[i]-b[i];s+=d*d}return Math.sqrt(s)}
+function isMatch(p,person){
+  if(person.yes?.includes(p.id))return true;if(person.no?.includes(p.id))return false;
+  if(!p.desc?.length)return false;const t=+$('thr').value;return p.desc.some(d=>person.descs.some(x=>dist(d,x)<t))}
+function closestFace(p,person){let best=null,bd=9;for(const d of p.desc||[])for(const x of person.descs){const v=dist(d,x);if(v<bd){bd=v;best=d}}return{d:best,dist:bd}}
+function tagPhoto(p,i,isMe){
+  const pr=S.people[i];pr.no=pr.no||[];pr.yes=pr.yes||[];
+  pr.no=pr.no.filter(x=>x!==p.id);pr.yes=pr.yes.filter(x=>x!==p.id);
+  if(isMe){const c=closestFace(p,pr);
+    if(c.d&&c.dist<0.65&&pr.descs.length<12)pr.descs.push(c.d);   // learn this look (new angle, glasses, age…)
+    else pr.yes.push(p.id)}
+  else pr.no.push(p.id);
+  save('fs_people',S.people);render();toast(isMe?`Tagged ${pr.name} — similar photos will match better`:`Removed from ${pr.name}`);
+}
+function renderPeople(){
+  $('people').innerHTML=S.people.map((p,i)=>`<div class="person ${S.tab==='p'+i?'on':''}" onclick="setTab('p${i}')" oncontextmenu="event.preventDefault();personMenu(${i})">
+    ${avatarHtml(p,'av')}<span>${esc(p.name)}</span></div>`).join('')+
+    `<div class="person add" onclick="openAdd(null)"><div class="av">+</div><span>Add person</span></div>`;
+  $('faceHelp').textContent=S.people.length?(matchMedia('(hover:none)').matches?'Tap a face to see their photos. Long-press it for more options.':'Tap a face to see their photos. Right-click a face to add another photo of them or remove them.'):'Add a person with a selfie. Their photos appear in their own tab.';
+}
+// Face crop drawn with CSS from Drive's preview (no extra download)
+function cropStyle(p,b,size){
+  const url=p.thumb||(p.tl&&!p.tlBad?thumbUrl(p,800):null);if(!url||!b)return null;
+  const ar=p.ar||1,[x,y,w,h]=b.map(v=>v/1000);
+  const sideW=Math.max(w,h/ar)*1.6,sideH=sideW*ar;                 // square crop in pixels, as fraction of width/height
+  const x0=x+w/2-sideW/2,y0=y+h/2-sideH/2;
+  // percentages → crop stays centred whatever size the circle is drawn at
+  const px=sideW>=1?50:x0/(1-sideW)*100,py=sideH>=1?50:y0/(1-sideH)*100;
+  return `background-image:url('${url}');background-size:${100/sideW}% ${100/sideH}%;background-position:${px}% ${py}%`;
+}
+function faceRef(f,size){const p=S.photos.find(x=>x.id===f.id);return p&&p.boxes?cropStyle(p,p.boxes[f.i],size):null}
+function avatarHtml(pr,cls){
+  if(pr.avatar)return `<img class="${cls}" src="${pr.avatar}">`;
+  const st=pr.face&&faceRef(pr.face,68);if(st)return `<div class="${cls} crop" style="${st}"></div>`;
+  return `<div class="${cls} ini">${esc((pr.name||'?').trim().charAt(0).toUpperCase())}</div>`;
+}
+function personMenu(i){
+  const a=prompt(`${S.people[i].name}: type "add" to add a selfie, "rename" to rename, or "delete" to remove`);
+  if(a==='add')openAdd(i);
+  if(a==='rename'){const n=prompt('New name',S.people[i].name);if(n&&n.trim()){S.people[i].name=n.trim();save('fs_people',S.people);renderPeople();render()}}
+  if(a==='delete'){S.people.splice(i,1);save('fs_people',S.people);S.tab='all';renderPeople();render()}
+}
+let pressT;document.addEventListener('touchstart',e=>{const el=e.target.closest('.person:not(.add)');if(!el)return;const i=[...$('people').children].indexOf(el);pressT=setTimeout(()=>personMenu(i),650)});
+document.addEventListener('touchend',()=>clearTimeout(pressT));
+function openAdd(i){S.addIdx=i;$('pName').value=i==null?'':S.people[i].name;$('pName').classList.toggle('hide',i!=null);
+  $('addTitle').textContent=i==null?'Add family member':'Another photo of '+S.people[i].name;$('mAdd').classList.add('on')}
+function closeAdd(){stopCam();closeM('mAdd')}
+async function camToggle(){
+  if(S.stream)return snap();
+  try{S.stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user'}});$('vid').srcObject=S.stream;$('vid').classList.remove('hide');$('camBtn').textContent='Capture'}
+  catch{toast('Camera blocked — upload a photo instead')}
+}
+function stopCam(){S.stream?.getTracks().forEach(t=>t.stop());S.stream=null;$('vid').classList.add('hide');$('camBtn').textContent='Use camera'}
+function snap(){const v=$('vid');const c=document.createElement('canvas');c.width=v.videoWidth;c.height=v.videoHeight;c.getContext('2d').drawImage(v,0,0);stopCam();enrol(c)}
+$('pFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{enrol(scaled(await createImageBitmap(f),1280))}catch{$('addStatus').textContent='Could not read that image (HEIC? try JPG).'}};
+async function enrol(canvas){
+  const name=$('pName').value.trim();if(S.addIdx==null&&!name){toast('Name first');return}
+  $('addStatus').textContent='Finding face…';
+  try{
+    await models();
+    const r=await faceapi.detectAllFaces(canvas,new faceapi.SsdMobilenetv1Options({minConfidence:.5})).withFaceLandmarks().withFaceDescriptors();
+    if(!r.length){$('addStatus').textContent='No face found. Try a clearer, front-facing photo.';return}
+    const best=r.sort((a,b)=>b.detection.box.area-a.detection.box.area)[0];
+    const b=best.detection.box,pad=b.width*.35,c=document.createElement('canvas');c.width=c.height=120;
+    c.getContext('2d').drawImage(canvas,b.x-pad,b.y-pad,b.width+2*pad,b.height+2*pad,0,0,120,120);
+    const d=Array.from(best.descriptor);
+    if(S.addIdx==null){S.people.push({name,avatar:c.toDataURL('image/jpeg',.8),descs:[d]});S.tab='p'+(S.people.length-1)}
+    else{S.people[S.addIdx].descs.push(d);S.tab='p'+S.addIdx}
+    save('fs_people',S.people);closeAdd();renderPeople();render();$('addStatus').textContent='';
+  }catch(e){$('addStatus').textContent='Face models failed to load. Check internet.'}
+}
+
+// ---------- Scan from computer (same photos as on Drive) ----------
+// Matched to Drive by file name + exact size, so the local scan results attach to the Drive photos.
+function lk(name,size){return 'L|'+(name||'').toLowerCase()+'|'+size}
+$('localDir').onchange=e=>{const files=[...e.target.files].filter(f=>/\.(jpe?g|png|webp|gif|bmp|heic|heif)$/i.test(f.name));e.target.value='';scanLocal(files)};
+let localBusy=false;
+async function scanLocal(files){
+  if(localBusy)return;if(!files.length){toast('No photos found in that folder');return}
+  localBusy=true;
+  try{prog('Loading face models…',0);await models();if(S.cfg.fast)await tiny()}catch{prog('Face models failed to load (internet?)');localBusy=false;return}
+  let lock=null;try{lock=await navigator.wakeLock?.request('screen')}catch{}
+  // skip files already scanned on this computer
+  const todo=[];for(const f of files)if(!(await cget(lk(f.name,f.size))))todo.push(f);
+  const N=todo.length,t0=Date.now();let done=0,skipped=0,faces=0,next=0;const ahead=[];
+  const decode=f=>createImageBitmap(f).catch(()=>null);   // HEIC can't be decoded here; Drive previews cover those
+  const pump=()=>{while(ahead.length<3&&next<N){const f=todo[next++];ahead.push({f,b:decode(f)})}};
+  try{
+    pump();
+    while(ahead.length){const {f,b}=ahead.shift();pump();const bmp=await b;
+      if(!bmp){skipped++}
+      else{const big=scaled(bmp,1280);bmp.close?.();
+        try{const r=await detect(big);faces+=r.desc.length;cput(lk(f.name,f.size),{desc:r.desc,boxes:r.boxes,ar:r.ar,bad:false,path:f.webkitRelativePath||f.name})}catch{skipped++}}
+      done++;const eta=Math.round((Date.now()-t0)/done*(N-done)/1000);
+      prog(`Scanning computer photos ${done}/${N} · ${faces} faces · ~${eta>90?Math.round(eta/60)+' min':eta+' s'} left`,done/N*100);
+    }
+  }finally{try{lock?.release()}catch{}localBusy=false}
+  // attach to Drive photos already listed
+  let matched=0;for(const p of S.photos)if(p.desc==null&&p.size){const h=await cget(lk(p.name,p.size));if(h){p.desc=h.desc;p.boxes=h.boxes;p.ar=h.ar;p.bad=false;cput(ck(p),{desc:h.desc,boxes:h.boxes,ar:h.ar,thumb:null,bad:false});matched++}}
+  prog('');render();
+  const left=S.photos.filter(p=>p.desc==null).length;
+  toast(S.photos.length?`Done: ${matched} Drive photos matched${left?`, ${left} not on this computer (tap Rescan Drive to scan those)`:''}${skipped?` · ${skipped} skipped (HEIC)`:''}`
+                       :`Scanned ${N-skipped} photos. Now sign in / Rescan Drive — they'll match instantly.`);
+  if(S.photos.length&&canWrite())saveSharedIndex(false);
+}
+
+// ---------- Family list ----------
+function openBulk(){$('bulkNames').value=S.people.map(p=>p.name).join('\n');$('mBulk').classList.add('on')}
+function saveBulk(){
+  const names=[...new Set($('bulkNames').value.split(/[\n,]+/).map(x=>x.trim()).filter(Boolean))];
+  let n=0;for(const nm of names)if(!S.people.some(p=>p.name.toLowerCase()===nm.toLowerCase())){S.people.push({name:nm,avatar:null,face:null,descs:[],no:[],yes:[]});n++}
+  save('fs_people',S.people);closeM('mBulk');renderPeople();render();
+  toast(n?`${n} profiles created. Next: tap "Find people"`:'No new names');
+}
+
+// ---------- Find people: group similar faces ----------
+const CL={list:[],shown:0,names:{}};
+function allFaces(){const out=[];for(const p of S.photos)if(p.desc&&p.boxes)p.desc.forEach((d,i)=>{const b=p.boxes[i];if(b&&b[2]>=25)out.push({id:p.id,i,d,size:b[2]})});return out}   // skip tiny background faces
+async function clusterFaces(faces,onProg){
+  const T=0.45,cs=[];   // greedy: join the nearest group if close enough, else start a new one
+  for(let n=0;n<faces.length;n++){const f=faces[n];let best=-1,bd=9;
+    for(let k=0;k<cs.length;k++){const v=dist(f.d,cs[k].c);if(v<bd){bd=v;best=k}}
+    if(best>=0&&bd<T){const c=cs[best];c.m.push(f);const m=c.m.length;for(let j=0;j<128;j++)c.c[j]+=(f.d[j]-c.c[j])/m}
+    else cs.push({c:f.d.slice(),m:[f]});
+    if(n%400===399){onProg(n/faces.length);await new Promise(r=>setTimeout(r,0))}}
+  // merge groups that drifted close together
+  cs.sort((a,b)=>b.m.length-a.m.length);
+  for(let a=0;a<cs.length;a++)for(let b=a+1;b<cs.length;b++)if(cs[b]&&cs[a]&&dist(cs[a].c,cs[b].c)<0.38){cs[a].m.push(...cs[b].m);cs[b]=null}
+  return cs.filter(c=>c&&new Set(c.m.map(f=>f.id)).size>=2).sort((a,b)=>b.m.length-a.m.length);
+}
+function guessName(c){let best=null,bd=0.5;for(const pr of S.people)for(const x of pr.descs){const v=dist(c.c,x);if(v<bd){bd=v;best=pr}}return best?best.name:''}
+async function openFind(){
+  const faces=allFaces();
+  if(!faces.length){toast(S.photos.some(p=>p.desc==null)?'Wait for the face scan to finish':'No faces found yet — tap Rescan Drive');return}
+  if(S.photos.some(p=>p.desc==null))toast('Scan still running — groups will improve when it finishes');
+  $('mFind').classList.add('on');$('clusters').innerHTML='<p class="status">Grouping faces…</p>';
+  CL.list=await clusterFaces(faces,f=>$('clusters').innerHTML=`<p class="status">Grouping faces… ${Math.round(f*100)}%</p>`);
+  CL.shown=0;CL.names={};
+  $('nameList').innerHTML=S.people.map(p=>`<option value="${esc(p.name)}">`).join('');
+  $('findSub').textContent=`${faces.length} faces → ${CL.list.length} groups. Biggest groups first. Name your ${S.people.length||15} family members; leave strangers blank.`;
+  $('clusters').innerHTML='';moreClusters();
+}
+function moreClusters(){
+  const from=CL.shown,to=Math.min(CL.list.length,from+20);
+  const html=CL.list.slice(from,to).map((c,k)=>{const idx=from+k;
+    // show 4 faces spread across the group, largest/clearest first
+    const m=[...c.m].sort((a,b)=>b.size-a.size),pick=[0,1,2,3].map(j=>m[Math.floor(j*m.length/4)]).filter((v,i,a)=>v&&a.indexOf(v)===i);
+    const g=guessName(c);if(g)CL.names[idx]=g;
+    return `<div class="cl" data-i="${idx}"><div class="faces">${pick.map(f=>`<div class="crop" style="${faceRef(f,56)||''}"></div>`).join('')}</div>
+      <div class="meta"><input list="nameList" placeholder="Name (blank = skip)" value="${esc(g)}" oninput="CL.names[${idx}]=this.value.trim();this.closest('.cl').classList.toggle('skip',!this.value.trim())">
+      <div class="cnt">${new Set(c.m.map(f=>f.id)).size} photos${g?' · looks like '+esc(g):''}</div></div></div>`}).join('');
+  $('clusters').insertAdjacentHTML('beforeend',html);CL.shown=to;
+  $('findMore').classList.toggle('hide',CL.shown>=CL.list.length);
+}
+function saveClusters(){
+  let made=0,linked=0;
+  for(const [k,name] of Object.entries(CL.names)){if(!name)continue;const c=CL.list[+k];if(!c)continue;
+    let pr=S.people.find(p=>p.name.toLowerCase()===name.toLowerCase());
+    if(!pr){pr={name,avatar:null,face:null,descs:[],no:[],yes:[]};S.people.push(pr);made++}else linked++;
+    // keep the group centre + a few varied examples (different angles/ages) — max 12 per person
+    const m=[...c.m].sort((a,b)=>dist(a.d,c.c)-dist(b.d,c.c));
+    const ex=[c.c.slice(),...[0.25,0.5,0.75,0.9].map(q=>m[Math.floor(q*(m.length-1))].d)];
+    for(const d of ex)if(pr.descs.length<12&&!pr.descs.some(x=>dist(x,d)<0.12))pr.descs.push(d);
+    if(!pr.avatar&&!pr.face){const best=[...c.m].sort((a,b)=>b.size-a.size)[0];pr.face={id:best.id,i:best.i}}
+  }
+  save('fs_people',S.people);closeM('mFind');renderPeople();render();
+  toast(`Saved: ${made} new, ${linked} updated. Tap a face to see their photos.`);
+  if(canWrite())saveSharedIndex(false);
+}
+
+// ---------- Gallery ----------
+function setTab(t){S.tab=t;S.sel.clear();lastIdx=null;renderPeople();render()}
+function current(){
+  if(S.tab==='all')return S.photos;
+  if(S.tab.startsWith('p')){const pr=S.people[+S.tab.slice(1)];return pr?S.photos.filter(p=>isMatch(p,pr)):[]}
+  return S.photos.filter(p=>'f:'+p.folder===S.tab);
+}
+function render(){
+  if($('main').classList.contains('hide'))return;
+  const n=S.photos.length,idx=S.photos.filter(p=>p.desc!=null).length;
+  $('meta').textContent=n?`${n} photos · ${idx} scanned · ${S.folders.length} folders`:'No photos loaded yet';
+  const tabs=[['all','All photos'],...S.people.map((p,i)=>['p'+i,p.name+' ('+S.photos.filter(x=>isMatch(x,p)).length+')']),...S.folders.map(f=>['f:'+f,f])];
+  $('tabs').innerHTML=tabs.map(([k,l])=>`<button class="${S.tab===k?'on':''}" data-k="${esc(k)}">${esc(l)}</button>`).join('');
+  $('tabs').querySelectorAll('button').forEach(b=>b.onclick=()=>setTab(b.dataset.k));
+  const list=current();
+  $('gallery').innerHTML=list.map(p=>`<div class="ph ${S.sel.has(p.id)?'sel':''}" data-id="${p.id}">
+    <div class="nm">${p.bad&&!p.tl?'Preview unavailable<br>':''}${esc(p.name)}</div>
+    ${(p.thumb||(p.tl&&!p.tlBad))?`<img src="${p.thumb||thumbUrl(p,400)}" loading="lazy" decoding="async" onerror="thumbFail('${p.id}',this)" style="position:relative">`:''}
+    <label class="cbx" title="Select"><input type="checkbox" ${S.sel.has(p.id)?'checked':''}></label></div>`).join('')||`<div class="empty">${S.tab.startsWith('p')?(S.people[+S.tab.slice(1)]&&!S.people[+S.tab.slice(1)].descs.length&&!S.people[+S.tab.slice(1)].yes?.length?'No face linked yet. Tap "Find people" and put this name on their face group.':idx<n?'Still scanning faces…':'No matches. Raise the strictness slider a little, or add a selfie (long-press their face).'):'Nothing here'}</div>`;
+  $('gallery').querySelectorAll('.ph').forEach((el,idx)=>{const id=el.dataset.id;
+    const cb=el.querySelector('input');
+    el.querySelector('.cbx').onclick=e=>e.stopPropagation();
+    cb.onclick=e=>{e.stopPropagation();toggleAt(list,idx,e.shiftKey)};
+    el.onclick=e=>{if(S.sel.size||e.shiftKey||e.ctrlKey||e.metaKey)toggleAt(list,idx,e.shiftKey);else openLb(id)};
+    let t;el.addEventListener('touchstart',()=>{t=setTimeout(()=>{t='done';toggleAt(list,idx,false)},500)},{passive:true});
+    el.addEventListener('touchend',e=>{if(t==='done'){e.preventDefault()}else clearTimeout(t)});
+    el.addEventListener('touchmove',()=>clearTimeout(t),{passive:true});
+  });
+  $('selbar').classList.toggle('hide',!S.sel.size);$('selN').textContent=`${S.sel.size} selected`;
+  $('dlBtn').disabled=!S.sel.size;$('dlBtn').textContent=`Download selected (${S.sel.size})`;
+  $('dlAllBtn').disabled=!list.length;$('dlAllBtn').textContent=`Download all (${list.length})`;
+}
+$('thr').oninput=render;
+let lastIdx=null;
+function toggleAt(list,idx,range){
+  const id=list[idx].id;
+  if(range&&lastIdx!=null){const [a,b]=[Math.min(lastIdx,idx),Math.max(lastIdx,idx)];const on=!S.sel.has(id);
+    for(let i=a;i<=b;i++)on?S.sel.add(list[i].id):S.sel.delete(list[i].id)}
+  else S.sel.has(id)?S.sel.delete(id):S.sel.add(id);
+  lastIdx=idx;const y=scrollY;render();scrollTo(0,y);
+}
+function quickDl(q){openDl('sel');document.querySelector(`input[name=q][value=${q}]`).checked=true}
+function selectAll(){current().forEach(p=>S.sel.add(p.id));render()}
+function clearSel(){S.sel.clear();lastIdx=null;render()}
+// ---------- Downloads (HD original / Standard 2048px) ----------
+const STD_MAX=2048, STD_Q=0.85;
+async function original(p){return URL.createObjectURL(await api(`${API}/${p.id}?alt=media&supportsAllDrives=true`,true))}
+function saveBlob(blob,name){const u=URL.createObjectURL(blob);const a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),10000)}
+function stdName(n){return n.replace(/\.[^.]+$/,'')+'_std.jpg'}
+// returns {blob,name}; Standard falls back to the original if the browser can't decode it (e.g. HEIC outside Safari)
+async function getVersion(p,q){
+  const blob=await api(`${API}/${p.id}?alt=media&supportsAllDrives=true`,true);
+  if(q==='hd')return{blob,name:p.name};
+  try{
+    const bmp=await createImageBitmap(blob);
+    if(Math.max(bmp.width,bmp.height)<=STD_MAX&&blob.type==='image/jpeg'&&blob.size<1.2e6){bmp.close?.();return{blob,name:p.name}}
+    const c=scaled(bmp,STD_MAX);bmp.close?.();
+    const out=await new Promise(r=>c.toBlob(r,'image/jpeg',STD_Q));
+    return{blob:out,name:stdName(p.name)};
+  }catch{return{blob,name:p.name}}
+}
+async function saveOne(p,q){try{toast('Preparing '+(q==='hd'?'HD':'Standard')+'…');const v=await getVersion(p,q);saveBlob(v.blob,v.name)}catch(e){if(e.message!=='auth')toast('Download failed')}}
+
+let DL={list:[],cancel:false,running:false};
+const MOBILE=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+const SHARE_MAX=20;
+function canShareFiles(){try{return MOBILE&&!!navigator.canShare&&navigator.canShare({files:[new File([''],'t.jpg',{type:'image/jpeg'})]})}catch{return false}}
+function openDl(kind){
+  const list=kind==='sel'?S.photos.filter(p=>S.sel.has(p.id)):current();
+  if(!list.length)return;
+  const label=S.tab==='all'?'All photos':S.tab.startsWith('p')?(S.people[+S.tab.slice(1)]?.name+"'s photos"):S.tab.slice(2);
+  openDlList(list,kind==='sel'?`Download ${list.length} selected`:`Download all — ${label}`);
+}
+function openDlList(list,title,q){
+  DL={list,cancel:false,running:false,files:null};
+  $('dlTitle').textContent=title;
+  if(q)document.querySelector(`input[name=q][value=${q}]`).checked=true;
+  $('dlShare').classList.add('hide');$('dlGo').classList.remove('hide');
+  const share=canShareFiles()&&list.length<=SHARE_MAX;
+  $('dlSub').textContent=`${list.length} photo${list.length>1?'s':''}`+(share?' · saved straight to your phone gallery':list.length>1?' · saved as ZIP file(s)':'');
+  $('dlNote').textContent=share?'':list.length>1?(MOBILE?`More than ${SHARE_MAX} photos come as a ZIP. Pick ${SHARE_MAX} or fewer to save straight to the gallery. `:'')+'Large HD sets are split into parts of ~60 photos so phones don\'t run out of memory.':'';
+  $('dlProgWrap').classList.add('hide');$('dlGo').disabled=false;$('dlCancel').textContent='Cancel';
+  $('mDl').classList.add('on');
+}
+function cancelDl(){if(DL.running){DL.cancel=true;$('dlProg').textContent='Stopping…'}else closeM('mDl')}
+function uniq(used,name){if(!used.has(name)){used.add(name);return name}const b=name.replace(/(\.[^.]+)$/,''),e=(name.match(/\.[^.]+$/)||[''])[0];let i=2;while(used.has(`${b} (${i})${e}`))i++;const n=`${b} (${i})${e}`;used.add(n);return n}
+async function startDl(){
+  const q=document.querySelector('input[name=q]:checked').value,list=DL.list;
+  DL.running=true;DL.cancel=false;$('dlGo').disabled=true;$('dlCancel').textContent='Stop';$('dlProgWrap').classList.remove('hide');
+  const setP=(t,pct)=>{$('dlProg').textContent=t;$('dlBar').style.width=pct+'%'};
+  $('dlShare').classList.add('hide');
+  try{
+    if(canShareFiles()&&list.length<=SHARE_MAX){
+      // Phones: fetch, then tap "Save to phone" → share sheet → Save Image(s). (Share needs a fresh tap, so it can't fire automatically.)
+      const files=[],used=new Set();let i=0,done=0,failed=0;
+      const worker=async()=>{while(i<list.length&&!DL.cancel){const p=list[i++];
+        try{const v=await getVersion(p,q);files.push(new File([v.blob],uniq(used,v.name),{type:v.blob.type||'image/jpeg'}))}catch(e){if(e.message==='auth')throw e;failed++}
+        done++;setP(`Preparing ${done}/${list.length}…`,done/list.length*100)}};
+      await Promise.all([worker(),worker(),worker()]);
+      if(!DL.cancel&&files.length){
+        if(navigator.canShare({files})){
+          DL.files=files;setP(`Ready: ${files.length} photo${files.length>1?'s':''}${failed?` (${failed} failed)`:''}. Tap "Save to phone", then choose Save Image.`,100);
+          $('dlGo').classList.add('hide');$('dlShare').classList.remove('hide');
+          $('dlShare').onclick=async()=>{try{await navigator.share({files:DL.files});setP('Saved ✓',100)}catch(e){if(e.name!=='AbortError'){files.forEach(f=>saveBlob(f,f.name));setP('Downloaded to Files',100)}}};
+        }else{files.forEach(f=>saveBlob(f,f.name));setP('Downloaded',100)}
+      }else setP(DL.cancel?'Stopped':'Nothing downloaded',0);
+    }
+    else if(list.length===1){setP('Downloading…',50);const v=await getVersion(list[0],q);saveBlob(v.blob,v.name);setP('Done',100)}
+    else{
+      if(!window.JSZip)throw new Error('ZIP library failed to load (internet?)');
+      const per=q==='hd'?60:400,parts=Math.ceil(list.length/per),stamp=new Date().toISOString().slice(0,10);
+      const base=('FamilySnap_'+($('dlTitle').textContent.replace(/^Download (all — )?/,''))).replace(/[^\w\- ]+/g,'').trim().replace(/\s+/g,'_');
+      let done=0,failed=0;
+      for(let k=0;k<parts&&!DL.cancel;k++){
+        const chunk=list.slice(k*per,(k+1)*per),zip=new JSZip(),used=new Set();let i=0;
+        const worker=async()=>{while(i<chunk.length&&!DL.cancel){const p=chunk[i++];
+          try{const v=await getVersion(p,q);const dir=p.folder&&p.folder!=='Main'?p.folder.replace(/ \/ /g,'/')+'/':'';zip.file(uniq(used,dir+v.name),v.blob)}
+          catch(e){if(e.message==='auth')throw e;failed++}
+          done++;setP(`${q==='hd'?'HD':'Standard'}: ${done}/${list.length} photos${parts>1?` · part ${k+1}/${parts}`:''}`,done/list.length*95)}};
+        await Promise.all([worker(),worker(),worker()]);
+        if(DL.cancel)break;
+        setP(`Packing ZIP${parts>1?` part ${k+1}/${parts}`:''}…`,done/list.length*95);
+        const blob=await zip.generateAsync({type:'blob',compression:'STORE'});
+        saveBlob(blob,`${base}_${q.toUpperCase()}_${stamp}${parts>1?`_part${k+1}of${parts}`:''}.zip`);
+        await new Promise(r=>setTimeout(r,800));
+      }
+      setP(DL.cancel?`Stopped after ${done} photos`:`Done — ${done-failed} photos${failed?`, ${failed} failed`:''}`,100);
+    }
+  }catch(e){setP(e.message==='auth'?'Sign-in expired — sign in again and retry':'Error: '+e.message,0)}
+  DL.running=false;$('dlGo').disabled=false;$('dlCancel').textContent='Close';
+}
+const LB={list:[],i:0,url:null,seq:0};
+function openLb(id){LB.list=current();LB.i=Math.max(0,LB.list.findIndex(p=>p.id===id));$('mLb').classList.add('on');document.body.style.overflow='hidden';showLb()}
+function closeLb(){closeM('mLb');document.body.style.overflow='';if(LB.url){URL.revokeObjectURL(LB.url);LB.url=null}}
+function lbStep(d){const n=LB.i+d;if(n<0||n>=LB.list.length)return;LB.i=n;showLb()}
+async function showLb(){
+  const p=LB.list[LB.i];if(!p)return closeLb();const seq=++LB.seq;
+  $('lbImg').style.transform='';$('lbImg').src=(p.tl&&!p.tlBad)?thumbUrl(p,MOBILE?1600:2048):(p.thumb||'');
+  const inPerson=S.tab.startsWith('p')&&S.people[+S.tab.slice(1)];
+  $('lbTag').classList.toggle('hide',!S.people.length);
+  $('lbTag').textContent=inPerson?`Not ${inPerson.name}`:'Tag person';
+  $('lbTag').onclick=()=>{if(inPerson){tagPhoto(p,+S.tab.slice(1),false);LB.list=current();if(LB.i>=LB.list.length)LB.i=LB.list.length-1;LB.list.length?showLb():closeLb();return}
+    const names=S.people.map((x,i)=>`${i+1}. ${x.name}`).join('\n');const a=prompt(`Who is in this photo? Type a number:\n${names}`);const i=parseInt(a)-1;
+    if(S.people[i])tagPhoto(p,i,true)};
+  $('lbCount').textContent=`${LB.i+1} / ${LB.list.length}`;$('lbName').textContent=p.name;
+  $('lbDl').onclick=()=>openDlList([p],'Download photo','hd');$('lbDlS').onclick=()=>openDlList([p],'Download photo','std');
+  $('lbDrive').onclick=()=>window.open('https://drive.google.com/file/d/'+p.id+'/view','_blank');
+  if(LB.url){URL.revokeObjectURL(LB.url);LB.url=null}
+  // phones load a 2048px version (fast on mobile data); desktops load the original
+  if(p.tl&&!p.tlBad&&MOBILE)return;   // Drive's preview is sharp enough on phones; saves mobile data
+  try{const v=MOBILE?await getVersion(p,'std'):{blob:await api(`${API}/${p.id}?alt=media&supportsAllDrives=true`,true)};
+    if(seq!==LB.seq||!$('mLb').classList.contains('on'))return;LB.url=URL.createObjectURL(v.blob);$('lbImg').src=LB.url}catch{}
+}
+document.addEventListener('keydown',e=>{if(!$('mLb').classList.contains('on'))return;if(e.key==='ArrowLeft')lbStep(-1);if(e.key==='ArrowRight')lbStep(1);if(e.key==='Escape')closeLb()});
+(()=>{let x0=null,y0=0,t0=0;const st=$('lbStage');
+  st.addEventListener('touchstart',e=>{if(e.touches.length!==1){x0=null;return}x0=e.touches[0].clientX;y0=e.touches[0].clientY;t0=Date.now()},{passive:true});
+  st.addEventListener('touchmove',e=>{if(x0==null||e.touches.length!==1)return;const dx=e.touches[0].clientX-x0,dy=e.touches[0].clientY-y0;
+    $('lbImg').style.transition='none';$('lbImg').style.transform=Math.abs(dx)>Math.abs(dy)?`translateX(${dx}px)`:dy>0?`translateY(${dy}px) scale(${1-Math.min(dy,300)/1200})`:''},{passive:true});
+  st.addEventListener('touchend',e=>{if(x0==null)return;const t=e.changedTouches[0],dx=t.clientX-x0,dy=t.clientY-y0;x0=null;$('lbImg').style.transition='';
+    if(Math.abs(dx)>60&&Math.abs(dx)>Math.abs(dy))lbStep(dx<0?1:-1);else if(dy>110)closeLb();
+    $('lbImg').style.transform=''});
+  st.addEventListener('click',e=>{if(e.target===st)closeLb()});
+})();
+// close bottom sheets by tapping the dim background
+['mAdd','mDl'].forEach(id=>$(id).addEventListener('click',e=>{if(e.target.id!==id)return;if(id==='mAdd')closeAdd();else if(!DL.running)closeM('mDl')}));
+
+// ---------- Invite links ----------
+function copyInvite(){
+  const c={mode:S.cfg.mode,clientId:$('clientId').value.trim()||S.cfg.clientId,folderId:parseFolder($('folder').value)||S.cfg.folderId,gmailOnly:$('gmailOnly').checked};
+  if(c.mode==='key')c.apiKey=$('apiKey').value.trim()||S.cfg.apiKey;
+  if(!c.folderId)return toast('Add the folder first');
+  if(location.protocol==='file:')toast('Host the app first (GitHub Pages). Links to a file on your computer won\'t open on family phones.');
+  const link=location.origin+location.pathname+'#invite='+btoa(unescape(encodeURIComponent(JSON.stringify(c))));
+  (navigator.clipboard?navigator.clipboard.writeText(link):Promise.reject()).then(()=>toast('Invite link copied — paste it on WhatsApp'))
+    .catch(()=>prompt('Copy this invite link:',link));
+}
+(()=>{const m=location.hash.match(/invite=([^&]+)/);if(!m)return;
+  try{const c=JSON.parse(decodeURIComponent(escape(atob(m[1]))));if(c.folderId){S.cfg={...S.cfg,...c};save('fs_cfg',S.cfg)}}catch{}
+  history.replaceState(null,'',location.pathname+location.search)})();
+
+// ---------- Boot ----------
+if(S.cfg.folderId){openMain();if(S.cfg.mode==='key')refresh();else{$('btnConnect').classList.remove('hide');$('meta').textContent='Sign in with your Gmail to see family photos'}}
+else showSetup();
+</script>
+</body>
+</html>
