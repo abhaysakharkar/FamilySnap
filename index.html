@@ -810,7 +810,7 @@ function toggleAt(list,idx,range){
   else S.sel.has(id)?S.sel.delete(id):S.sel.add(id);
   lastIdx=idx;const y=scrollY;render();scrollTo(0,y);
 }
-function quickDl(q){openDl('sel');document.querySelector(`input[name=q][value=${q}]`).checked=true}
+function quickDl(q){if(ANDROID)return directSave(S.photos.filter(p=>S.sel.has(p.id)),q);openDl('sel');document.querySelector(`input[name=q][value=${q}]`).checked=true}
 function selectAll(){current().forEach(p=>S.sel.add(p.id));render()}
 function clearSel(){S.sel.clear();lastIdx=null;render()}
 // ---------- Downloads (HD original / Standard 2048px) ----------
@@ -834,6 +834,24 @@ async function saveOne(p,q){try{toast('Preparing '+(q==='hd'?'HD':'Standard')+'�
 
 let DL={list:[],cancel:false,running:false};
 const MOBILE=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+const ANDROID=/Android/i.test(navigator.userAgent);
+// Android: plain downloads land in Gallery › Downloads, so save each photo straight away (no share sheet, no ZIP)
+let saving=false;
+async function directSave(list,q){
+  if(!list.length||saving)return;
+  const mb=q==='hd'?6:0.6;
+  if(list.length>25&&!confirm(`Save ${list.length} photos (${q==='hd'?'HD':'Standard'}, about ${Math.round(list.length*mb)} MB) to your Gallery?`))return;
+  saving=true;let done=0,fail=0,i=0;const ready=[];let next=0;
+  const tick=()=>toast(`Saving ${done}/${list.length} to Gallery…`);tick();
+  // fetch up to 3 at a time, save in order
+  const worker=async()=>{while(i<list.length){const k=i++;try{ready[k]=await getVersion(list[k],q)}catch(e){ready[k]=null;if(e.message==='auth')break}}};
+  const pumpSave=async()=>{while(next<list.length){if(ready[next]===undefined){await new Promise(r=>setTimeout(r,120));continue}
+    const v=ready[next];ready[next]=0;next++;if(v){saveBlob(v.blob,v.name);done++}else fail++;tick();await new Promise(r=>setTimeout(r,250))}};
+  await Promise.all([worker(),worker(),worker(),pumpSave()]);
+  saving=false;
+  toast(`✓ Saved ${done} photo${done>1?'s':''} — open Gallery › Downloads${fail?` (${fail} failed)`:''}`);
+  if(S.sel.size&&done){S.sel.clear();render()}
+}
 const SHARE_MAX=20;
 function canShareFiles(){try{return MOBILE&&!!navigator.canShare&&navigator.canShare({files:[new File([''],'t.jpg',{type:'image/jpeg'})]})}catch{return false}}
 function openDl(kind){
@@ -847,7 +865,7 @@ function openDlList(list,title,q){
   $('dlTitle').textContent=title;
   if(q)document.querySelector(`input[name=q][value=${q}]`).checked=true;
   $('dlShare').classList.add('hide');$('dlGo').classList.remove('hide');
-  const share=canShareFiles()&&list.length<=SHARE_MAX;
+  const share=ANDROID||(canShareFiles()&&list.length<=SHARE_MAX);
   $('dlSub').textContent=`${list.length} photo${list.length>1?'s':''}`+(share?' · saved straight to your phone gallery':list.length>1?' · saved as ZIP file(s)':'');
   $('dlNote').textContent=share?'':list.length>1?(MOBILE?`More than ${SHARE_MAX} photos come as a ZIP. Pick ${SHARE_MAX} or fewer to save straight to the gallery. `:'')+'Large HD sets are split into parts of ~60 photos so phones don\'t run out of memory.':'';
   $('dlProgWrap').classList.add('hide');$('dlGo').disabled=false;$('dlCancel').textContent='Cancel';
@@ -861,6 +879,7 @@ async function startDl(){
   const setP=(t,pct)=>{$('dlProg').textContent=t;$('dlBar').style.width=pct+'%'};
   $('dlShare').classList.add('hide');
   try{
+    if(ANDROID){closeM('mDl');DL.running=false;$('dlGo').disabled=false;$('dlCancel').textContent='Cancel';await directSave(list,q);return}
     if(canShareFiles()&&list.length<=SHARE_MAX){
       // Phones: fetch, then tap "Save to phone" → share sheet → Save Image(s). (Share needs a fresh tap, so it can't fire automatically.)
       const files=[],used=new Set();let i=0,done=0,failed=0;
@@ -914,7 +933,7 @@ async function showLb(){
     const names=S.people.map((x,i)=>`${i+1}. ${x.name}`).join('\n');const a=prompt(`Who is in this photo? Type a number:\n${names}`);const i=parseInt(a)-1;
     if(S.people[i])tagPhoto(p,i,true)};
   $('lbCount').textContent=`${LB.i+1} / ${LB.list.length}`;$('lbName').textContent=p.name;
-  $('lbDl').onclick=()=>openDlList([p],'Download photo','hd');$('lbDlS').onclick=()=>openDlList([p],'Download photo','std');
+  $('lbDl').onclick=()=>ANDROID?directSave([p],'hd'):openDlList([p],'Download photo','hd');$('lbDlS').onclick=()=>ANDROID?directSave([p],'std'):openDlList([p],'Download photo','std');
   $('lbDrive').onclick=()=>window.open('https://drive.google.com/file/d/'+p.id+'/view','_blank');
   if(LB.url){URL.revokeObjectURL(LB.url);LB.url=null}
   // phones load a 2048px version (fast on mobile data); desktops load the original
