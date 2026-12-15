@@ -107,13 +107,21 @@ code{background:#f3ede4;padding:1px 5px;border-radius:5px;font-size:12px}
 .av.ini{display:flex;align-items:center;justify-content:center;font-weight:700;font-size:20px;color:#fff;background:#c9a27a}
 .person .av.crop{width:68px;height:68px;border:3px solid transparent}.person.on .av.crop{border-color:var(--acc)}
 .cl{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}
-.cl .faces{display:flex;gap:6px}.cl .faces .crop{width:56px;height:56px}
+.cl{display:block!important}.cl .faces{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.cl .faces .crop{width:56px;height:56px;cursor:pointer;position:relative}
+.cl .faces .crop.x{opacity:.3;outline:3px solid #c0392b;outline-offset:-3px}
+.cl .faces .more{width:56px;height:56px;border-radius:50%;border:1px dashed var(--line);display:flex;align-items:center;justify-content:center;font-size:12px;color:var(--mute);cursor:pointer;background:#fff}
+.cl .top{display:flex;gap:10px;align-items:center}.cl .top input{flex:1}
 .cl .meta{flex:1;min-width:150px}.cl input{font-size:16px}
 .cl .cnt{font-size:12px;color:var(--mute)}
-.cl.skip{opacity:.4}
+.cl.skip{opacity:.7}
 .findbar{position:sticky;bottom:-22px;margin:14px -22px -22px;padding:12px 22px calc(12px + env(safe-area-inset-bottom));background:#fff;border-top:1px solid var(--line);flex-wrap:nowrap}.findbar button{white-space:nowrap}
 @media (max-width:640px){.findbar{bottom:calc(-20px - env(safe-area-inset-bottom));margin:14px -16px calc(-20px - env(safe-area-inset-bottom));padding:12px 16px calc(12px + env(safe-area-inset-bottom))}.person .av.crop{width:58px;height:58px}.cl .faces .crop{width:48px;height:48px}}
 body:not(.isadmin) .adm{display:none!important}
+.modal .box{max-height:90vh;overflow-y:auto;overscroll-behavior:contain}
+.revgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(76px,1fr));gap:10px;margin-top:12px}
+.rv{position:relative;cursor:pointer;text-align:center}.rv .crop{width:76px;height:76px;margin:0 auto}
+.rv small{display:block;font-size:10px;color:var(--mute)}
+.rv.x .crop{opacity:.35;outline:3px solid #c0392b;outline-offset:-3px}.rv.x::after{content:"✕";position:absolute;top:18px;left:0;right:0;font-size:32px;color:#c0392b;font-weight:800}
 .toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#2a241d;color:#fff;padding:10px 18px;border-radius:10px;z-index:60;opacity:0;transition:.3s;pointer-events:none}.toast.on{opacity:1}
 </style>
 </head>
@@ -191,9 +199,10 @@ body:not(.isadmin) .adm{display:none!important}
 
   <div class="tabs" id="tabs"></div>
   <div class="row toolbar">
-    <label class="status thr">Match strictness <input type="range" id="thr" min="0.35" max="0.65" step="0.01" value="0.5"></label>
+    <label class="status thr">Match strictness <input type="range" id="thr" min="0.35" max="0.6" step="0.01" value="0.47"></label>
     <button class="dsk" onclick="selectAll()">Select all</button><button class="dsk" onclick="clearSel()">Clear</button>
     <button class="p dsk" id="dlBtn" onclick="openDl('sel')" disabled>Download selected (0)</button>
+    <button id="btnReview" class="hide" onclick="openReview()">Review matches</button>
     <button class="p" id="dlAllBtn" onclick="openDl('all')">Download all</button>
   </div>
   <p class="status hint dskHint">Tick the box on a photo to select it. Shift-click to select a range. While anything is selected, tapping a photo selects it instead of opening it.</p>
@@ -218,10 +227,18 @@ body:not(.isadmin) .adm{display:none!important}
 <!-- Find people (face groups) -->
 <div class="modal" id="mFind"><div class="box" style="max-width:640px">
   <h2>Find people</h2>
-  <p class="status" id="findSub">Faces that look alike are grouped. Name each group — pick from your family list or type a new name. Skip strangers.</p>
+  <p class="status" id="findSub"></p>
+  <p class="status" style="margin-top:6px"><b>Check each group:</b> tap any face that is a different person to remove it (it turns red ✕). Then type the name. Same person in two groups? Give both the same name.</p>
   <datalist id="nameList"></datalist>
   <div id="clusters" style="margin-top:10px"></div>
   <div class="row findbar"><button class="p" onclick="saveClusters()">Save names</button><button id="findMore" onclick="moreClusters()">More groups</button><button onclick="closeM('mFind')">Close</button></div>
+</div></div>
+<!-- Review matches -->
+<div class="modal" id="mRev"><div class="box" style="max-width:640px">
+  <h2 id="revTitle">Review</h2>
+  <p class="status">Least-certain matches first. <b>Tap every face that is NOT this person</b>, then Save. The app learns from it and similar mistakes disappear.</p>
+  <div id="revGrid" class="revgrid"></div>
+  <div class="row findbar"><button class="p" onclick="saveReview()">Save</button><button onclick="closeM('mRev')">Close</button></div>
 </div></div>
 <!-- Add person -->
 <div class="modal" id="mAdd"><div class="box">
@@ -396,12 +413,35 @@ let modelsP=null,tinyP=null;
 function models(){if(!modelsP)modelsP=(async()=>{
   try{await faceapi.tf.setBackend('webgl');await faceapi.tf.ready()}catch{}
   await Promise.all([faceapi.nets.ssdMobilenetv1.loadFromUri(MODEL_URL),faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL),faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL)])})();return modelsP}
+function speedNote(){try{const b=faceapi.tf.getBackend();return b==='webgl'||b==='webgpu'?'':' · ⚠ slow mode: turn on Chrome Settings → System → "Use graphics acceleration"'}catch{return ''}}
 function tiny(){if(!tinyP)tinyP=faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL);return tinyP}
 function detOpts(){return S.cfg.fast?new faceapi.TinyFaceDetectorOptions({inputSize:608,scoreThreshold:.45}):new faceapi.SsdMobilenetv1Options({minConfidence:.5})}
-async function detect(src){await models();if(S.cfg.fast)await tiny();
-  const r=await faceapi.detectAllFaces(src,detOpts()).withFaceLandmarks().withFaceDescriptors();
-  const W=src.width,H=src.height,k=v=>Math.round(v*1000);
-  return{desc:r.map(x=>Array.from(x.descriptor)),boxes:r.map(x=>{const b=x.detection.box;return[k(b.x/W),k(b.y/H),k(b.width/W),k(b.height/H)]}),ar:Math.round(W/H*1000)/1000}}
+function cropC(src,x,y,w,h,ow,oh){const c=document.createElement('canvas');c.width=Math.max(1,Math.round(ow));c.height=Math.max(1,Math.round(oh));c.getContext('2d').drawImage(src,x,y,w,h,0,0,c.width,c.height);return c}
+function meanPt(pts,a,b){let x=0,y=0;for(let i=a;i<=b;i++){x+=pts[i].x;y+=pts[i].y}const n=b-a+1;return{x:x/n,y:y/n}}
+// Find faces on a 1280px copy (fast), then read each face from the full-resolution image (sharp)
+async function detect(src,full){await models();if(S.cfg.fast)await tiny();
+  full=full||src;
+  const dets=await faceapi.detectAllFaces(src,detOpts());
+  const W=src.width,H=src.height,sx=full.width/W,sy=full.height/H,k=v=>Math.round(v*1000);
+  const out={desc:[],boxes:[],q:[],ar:Math.round(W/H*1000)/1000};
+  for(const d of dets){
+    const b=d.box,fx=b.x*sx,fy=b.y*sy,fw=b.width*sx,fh=b.height*sy;
+    if(Math.min(fw,fh)<36)continue;   // background faces too small to recognise reliably
+    try{
+      const kk=224/Math.max(fw,fh),lc=cropC(full,fx,fy,fw,fh,fw*kk,fh*kk);
+      const lm=await faceapi.nets.faceLandmark68Net.detectLandmarks(lc);
+      const r=lm.align();
+      const ac=cropC(full,fx+r.x/kk,fy+r.y/kk,r.width/kk,r.height/kk,150,150);
+      const de=await faceapi.nets.faceRecognitionNet.computeFaceDescriptor(ac);
+      const desc=Array.from(Array.isArray(de)?de[0]:de);
+      // quality: detector confidence × face size × how frontal the face is
+      const pts=lm.positions,le=meanPt(pts,36,41),re=meanPt(pts,42,47),no=pts[30];
+      const ed=Math.hypot(re.x-le.x,re.y-le.y)||1,yaw=Math.abs(no.x-(le.x+re.x)/2)/ed;
+      const q=Math.round(100*Math.min(1,d.score)*Math.min(1,Math.min(fw,fh)/90)*Math.max(0,1-yaw*1.6));
+      out.desc.push(desc);out.q.push(q);out.boxes.push([k(b.x/W),k(b.y/H),k(b.width/W),k(b.height/H)]);
+    }catch(e){console.warn('face skipped',e)}
+  }
+  return out}
 function scaled(bmp,max){const s=Math.min(1,max/Math.max(bmp.width,bmp.height));const c=document.createElement('canvas');c.width=Math.round(bmp.width*s);c.height=Math.round(bmp.height*s);c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);return c}
 // If Drive's preview link is blocked in this browser, build the thumbnail from the file itself (2 at a time)
 const fixQ=[];let fixing=0;
@@ -412,7 +452,7 @@ async function runFix(){while(fixing<2&&fixQ.length){const p=fixQ.shift();fixing
     const k=ck(p);const old=await cget(k);if(old)cput(k,{...old,thumb:tb});
     const el=document.querySelector(`.ph[data-id="${p.id}"]`);if(el&&!el.querySelector('img')){const i=new Image();i.src=p.thumb;i.style.position='relative';el.insertBefore(i,el.querySelector('.cbx'))}
   }catch{}fixing--;runFix()})()}}
-function ck(p){return 'v2|'+p.id+'|'+p.mtime}
+function ck(p){return 'v3|'+p.id+'|'+p.mtime}
 function thumbUrl(p,size){return p.tl?p.tl.replace(/=s\d+(-c)?$/,'=s'+size):null}
 // int8 <-> base64 encoding for the shared index
 function encD(d){const a=new Int8Array(d.length);for(let i=0;i<d.length;i++)a[i]=Math.max(-127,Math.min(127,Math.round(d[i]*QS)));let b='';for(const x of new Uint8Array(a.buffer))b+=String.fromCharCode(x);return btoa(b)}
@@ -428,18 +468,18 @@ async function loadSharedIndex(){
   if(!S.indexFile)return;
   try{prog('Loading family face scan…',5);
     const j=await api(`${API}/${S.indexFile.id}?alt=media&supportsAllDrives=true`);
-    let n=0;for(const p of S.photos){const e=j.photos?.[p.id];if(e&&e.m===p.mtime&&p.desc==null){p.desc=(e.f||[]).map(decD);p.boxes=e.b||null;p.ar=e.a||null;p.bad=!!e.x;n++;cput(ck(p),{desc:p.desc,boxes:p.boxes,ar:p.ar,thumb:null,bad:p.bad})}}
+    let n=0;for(const p of S.photos){const e=j.photos?.[p.id];if(e&&e.m===p.mtime&&p.desc==null&&(j.v||0)>=3){p.desc=(e.f||[]).map(decD);p.boxes=e.b||null;p.q=e.q||null;p.ar=e.a||null;p.bad=!!e.x;n++;cput(ck(p),{desc:p.desc,boxes:p.boxes,q:p.q,ar:p.ar,thumb:null,bad:p.bad})}}
     // family members saved by the admin
-    let added=0;for(const pr of j.people||[]){if(!S.people.some(x=>x.name.toLowerCase()===pr.name.toLowerCase())){S.people.push({name:pr.name,avatar:pr.avatar||null,face:pr.face||null,descs:(pr.d||[]).map(decD),no:pr.no||[],yes:pr.yes||[],shared:true});added++}
-      else{const ex=S.people.find(x=>x.name.toLowerCase()===pr.name.toLowerCase());if(ex&&!ex.descs.length&&pr.d?.length){ex.descs=pr.d.map(decD);ex.face=ex.face||pr.face||null;ex.avatar=ex.avatar||pr.avatar||null;added++}}}
-    if(added){save('fs_people',S.people);renderPeople()}
+    let added=0;for(const pr of j.people||[]){if(!S.people.some(x=>x.name.toLowerCase()===pr.name.toLowerCase())){if((j.v||0)<3&&!(pr.d||[]).length)continue;S.people.push({name:pr.name,avatar:pr.avatar||null,face:pr.face||null,descs:(j.v||0)>=3?(pr.d||[]).map(decD):[],neg:(pr.n||[]).map(decD),no:pr.no||[],yes:pr.yes||[],shared:true});added++}
+      else{const ex=S.people.find(x=>x.name.toLowerCase()===pr.name.toLowerCase());if(ex&&!ex.descs.length&&pr.d?.length&&(j.v||0)>=3){ex.descs=pr.d.map(decD);ex.neg=(pr.n||[]).map(decD);ex.face=ex.face||pr.face||null;ex.avatar=ex.avatar||pr.avatar||null;added++}}}
+    if(added){savePeople();renderPeople()}
     S.sharedCount=n;
   }catch(e){if(e.message==='auth')throw e;console.warn('index load failed',e)}
 }
 function buildIndex(){
-  const photos={};for(const p of S.photos)if(p.desc!=null)photos[p.id]={m:p.mtime,f:p.desc.map(encD),...(p.boxes?{b:p.boxes,a:p.ar}:{}),...(p.bad?{x:1}:{})};
-  return JSON.stringify({v:2,saved:new Date().toISOString(),by:S.email||'',photos,
-    people:S.people.map(pr=>({name:pr.name,avatar:pr.avatar||null,face:pr.face||null,d:pr.descs.map(encD),no:pr.no||[],yes:pr.yes||[]}))});
+  const photos={};for(const p of S.photos)if(p.desc!=null)photos[p.id]={m:p.mtime,f:p.desc.map(encD),...(p.boxes?{b:p.boxes,a:p.ar}:{}),...(p.q?{q:p.q}:{}),...(p.bad?{x:1}:{})};
+  return JSON.stringify({v:3,saved:new Date().toISOString(),by:S.email||'',photos,
+    people:S.people.map(pr=>({name:pr.name,avatar:pr.avatar||null,face:pr.face||null,d:pr.descs.map(encD),n:(pr.neg||[]).map(encD),no:pr.no||[],yes:pr.yes||[]}))});
 }
 async function saveSharedIndex(manual){
   const json=buildIndex();
@@ -461,15 +501,15 @@ async function indexOne(p,blobP){
   const key=ck(p);
   try{
     const blob=await blobP;const bmp=await createImageBitmap(blob);
-    const big=scaled(bmp,1280);let tb=null;
+    const big=scaled(bmp,960);let tb=null;
     if(!p.tl||!cdnOk||p.tlBad){tb=await new Promise(r=>scaled(bmp,400).toBlob(r,'image/jpeg',.8));p.thumb=URL.createObjectURL(tb)}
-    bmp.close?.();const r=await detect(big);p.desc=r.desc;p.boxes=r.boxes;p.ar=r.ar;p.bad=false;
-    cput(key,{desc:p.desc,boxes:p.boxes,ar:p.ar,thumb:tb,bad:false});
+    const r=await detect(big,bmp);bmp.close?.();p.desc=r.desc;p.boxes=r.boxes;p.q=r.q;p.ar=r.ar;p.bad=false;
+    cput(key,{desc:p.desc,boxes:p.boxes,q:p.q,ar:p.ar,thumb:tb,bad:false});
   }catch(e){if(e.message==='auth')throw e;p.desc=[];p.bad=true;cput(key,{desc:[],thumb:null,bad:true})}
 }
 async function indexAll(){
   // 1) device cache
-  for(const p of S.photos)if(p.desc==null){let hit=await cget(ck(p));if(!hit&&p.size){hit=await cget(lk(p.name,p.size));if(hit){hit={...hit,thumb:null};cput(ck(p),hit)}}if(hit){p.desc=hit.desc;p.boxes=hit.boxes||null;p.ar=hit.ar||null;p.bad=hit.bad;if(hit.thumb)p.thumb=URL.createObjectURL(hit.thumb)}}
+  for(const p of S.photos)if(p.desc==null){let hit=await cget(ck(p));if(!hit&&p.size){hit=await cget(lk(p.name,p.size));if(hit){hit={...hit,thumb:null};cput(ck(p),hit)}}if(hit){p.desc=hit.desc;p.boxes=hit.boxes||null;p.q=hit.q||null;p.ar=hit.ar||null;p.bad=hit.bad;if(hit.thumb)p.thumb=URL.createObjectURL(hit.thumb)}}
   render();
   const todo=S.photos.filter(p=>p.desc==null);const N=todo.length;
   if(!N){prog('');return}
@@ -496,18 +536,40 @@ async function indexAll(){
 
 // ---------- People ----------
 function dist(a,b){let s=0;for(let i=0;i<a.length;i++){const d=a[i]-b[i];s+=d*d}return Math.sqrt(s)}
+S.pv=0;
+// v3 scan reads faces differently: old face examples no longer fit, keep the names only
+if(load('fs_ver',0)<3){S.people.forEach(pr=>{pr.descs=[];pr.neg=[];pr.no=[];pr.yes=[];if(!pr.avatar)pr.face=null});save('fs_people',S.people);save('fs_ver',3)}
+function savePeople(){save('fs_people',S.people);S.pv++}
+const MARGIN=0.06, MINQ=15;
+function qOf(p,i){return p.q?p.q[i]:60}
+// For one photo: which family member (index) each face belongs to, or -1. Cached until people/slider change.
+function assign(p){
+  if(!p.desc)return null;const key=S.pv+'|'+$('thr').value;if(p._ak===key)return p._a;
+  const T=+$('thr').value,A=p.desc.map(()=>-1),D=p.desc.map(()=>9);
+  p.desc.forEach((d,i)=>{const q=qOf(p,i);if(q<MINQ)return;
+    let b=-1,bd=9,sd=9;
+    S.people.forEach((pr,k)=>{if(!pr.descs.length)return;let m=9;for(const x of pr.descs){const v=dist(d,x);if(v<m)m=v}
+      if(pr.neg)for(const x of pr.neg)if(dist(d,x)<m-0.02){m=9;break}         // looks more like a face you rejected
+      if(m<bd){sd=bd;bd=m;b=k}else if(m<sd)sd=m});
+    const t=q<40?T-0.05:T;                                                   // blurrier faces must be closer
+    if(b>=0&&bd<t&&sd-bd>=MARGIN){A[i]=b;D[i]=bd}});
+  // the same person can't appear twice in one photo
+  const seen={};A.forEach((k,i)=>{if(k<0)return;if(seen[k]!=null){const j=seen[k];if(D[i]<D[j]){A[j]=-1;seen[k]=i}else A[i]=-1}else seen[k]=i});
+  p._a=A;p._d=D;p._ak=key;return A;
+}
 function isMatch(p,person){
   if(person.yes?.includes(p.id))return true;if(person.no?.includes(p.id))return false;
-  if(!p.desc?.length)return false;const t=+$('thr').value;return p.desc.some(d=>person.descs.some(x=>dist(d,x)<t))}
-function closestFace(p,person){let best=null,bd=9;for(const d of p.desc||[])for(const x of person.descs){const v=dist(d,x);if(v<bd){bd=v;best=d}}return{d:best,dist:bd}}
+  const A=assign(p);return !!A&&A.includes(S.people.indexOf(person))}
+function closestFace(p,person){let best=null,bd=9,bi=-1;(p.desc||[]).forEach((d,i)=>{for(const x of person.descs){const v=dist(d,x);if(v<bd){bd=v;best=d;bi=i}}});return{d:best,dist:bd,i:bi}}
 function tagPhoto(p,i,isMe){
   const pr=S.people[i];pr.no=pr.no||[];pr.yes=pr.yes||[];
   pr.no=pr.no.filter(x=>x!==p.id);pr.yes=pr.yes.filter(x=>x!==p.id);
   if(isMe){const c=closestFace(p,pr);
-    if(c.d&&c.dist<0.65&&pr.descs.length<12)pr.descs.push(c.d);   // learn this look (new angle, glasses, age…)
-    else pr.yes.push(p.id)}
-  else pr.no.push(p.id);
-  save('fs_people',S.people);render();toast(isMe?`Tagged ${pr.name} — similar photos will match better`:`Removed from ${pr.name}`);
+    if(c.d&&c.dist<0.6&&qOf(p,c.i)>=40&&pr.descs.length<16)pr.descs.push(c.d);   // learn this look (new angle, glasses, age…)
+    pr.yes.push(p.id)}
+  else{pr.no.push(p.id);const A=assign(p),i=A?A.indexOf(+S.people.indexOf(pr)):-1,c=i>=0?{d:p.desc[i]}:closestFace(p,pr);
+    if(c.d){pr.neg=pr.neg||[];pr.neg.push(c.d);if(pr.neg.length>40)pr.neg.shift()}}         // remember this face is NOT them
+  savePeople();render();toast(isMe?`Tagged ${pr.name} — similar photos will match better`:`Removed from ${pr.name}`);
 }
 function renderPeople(){
   $('people').innerHTML=S.people.map((p,i)=>`<div class="person ${S.tab==='p'+i?'on':''}" onclick="setTab('p${i}')" oncontextmenu="event.preventDefault();personMenu(${i})">
@@ -534,8 +596,8 @@ function avatarHtml(pr,cls){
 function personMenu(i){
   const a=prompt(`${S.people[i].name}: type "add" to add a selfie, "rename" to rename, or "delete" to remove`);
   if(a==='add')openAdd(i);
-  if(a==='rename'){const n=prompt('New name',S.people[i].name);if(n&&n.trim()){S.people[i].name=n.trim();save('fs_people',S.people);renderPeople();render()}}
-  if(a==='delete'){S.people.splice(i,1);save('fs_people',S.people);S.tab='all';renderPeople();render()}
+  if(a==='rename'){const n=prompt('New name',S.people[i].name);if(n&&n.trim()){S.people[i].name=n.trim();savePeople();renderPeople();render()}}
+  if(a==='delete'){S.people.splice(i,1);savePeople();S.tab='all';renderPeople();render()}
 }
 let pressT;document.addEventListener('touchstart',e=>{const el=e.target.closest('.person:not(.add)');if(!el)return;const i=[...$('people').children].indexOf(el);pressT=setTimeout(()=>personMenu(i),650)});
 document.addEventListener('touchend',()=>clearTimeout(pressT));
@@ -563,13 +625,13 @@ async function enrol(canvas){
     const d=Array.from(best.descriptor);
     if(S.addIdx==null){S.people.push({name,avatar:c.toDataURL('image/jpeg',.8),descs:[d]});S.tab='p'+(S.people.length-1)}
     else{S.people[S.addIdx].descs.push(d);S.tab='p'+S.addIdx}
-    save('fs_people',S.people);closeAdd();renderPeople();render();$('addStatus').textContent='';
+    savePeople();closeAdd();renderPeople();render();$('addStatus').textContent='';
   }catch(e){$('addStatus').textContent='Face models failed to load. Check internet.'}
 }
 
 // ---------- Scan from computer (same photos as on Drive) ----------
 // Matched to Drive by file name + exact size, so the local scan results attach to the Drive photos.
-function lk(name,size){return 'L|'+(name||'').toLowerCase()+'|'+size}
+function lk(name,size){return 'L3|'+(name||'').toLowerCase()+'|'+size}
 $('localDir').onchange=e=>{const files=[...e.target.files].filter(f=>/\.(jpe?g|png|webp|gif|bmp|heic|heif)$/i.test(f.name));e.target.value='';scanLocal(files)};
 let localBusy=false;
 async function scanLocal(files){
@@ -586,14 +648,15 @@ async function scanLocal(files){
     pump();
     while(ahead.length){const {f,b}=ahead.shift();pump();const bmp=await b;
       if(!bmp){skipped++}
-      else{const big=scaled(bmp,1280);bmp.close?.();
-        try{const r=await detect(big);faces+=r.desc.length;cput(lk(f.name,f.size),{desc:r.desc,boxes:r.boxes,ar:r.ar,bad:false,path:f.webkitRelativePath||f.name})}catch{skipped++}}
+      else{const big=scaled(bmp,960);
+        try{const r=await detect(big,bmp);faces+=r.desc.length;cput(lk(f.name,f.size),{desc:r.desc,boxes:r.boxes,q:r.q,ar:r.ar,bad:false,path:f.webkitRelativePath||f.name})}catch{skipped++}
+        bmp.close?.()}
       done++;const eta=Math.round((Date.now()-t0)/done*(N-done)/1000);
-      prog(`Scanning computer photos ${done}/${N} · ${faces} faces · ~${eta>90?Math.round(eta/60)+' min':eta+' s'} left`,done/N*100);
+      prog(`Scanning computer photos ${done}/${N} · ${faces} faces · ${(done/((Date.now()-t0)/60000)).toFixed(0)} photos/min · ~${eta>90?Math.round(eta/60)+' min':eta+' s'} left${speedNote()}`,done/N*100);
     }
   }finally{try{lock?.release()}catch{}localBusy=false}
   // attach to Drive photos already listed
-  let matched=0;for(const p of S.photos)if(p.desc==null&&p.size){const h=await cget(lk(p.name,p.size));if(h){p.desc=h.desc;p.boxes=h.boxes;p.ar=h.ar;p.bad=false;cput(ck(p),{desc:h.desc,boxes:h.boxes,ar:h.ar,thumb:null,bad:false});matched++}}
+  let matched=0;for(const p of S.photos)if(p.desc==null&&p.size){const h=await cget(lk(p.name,p.size));if(h){p.desc=h.desc;p.boxes=h.boxes;p.q=h.q||null;p.ar=h.ar;p.bad=false;cput(ck(p),{desc:h.desc,boxes:h.boxes,q:h.q,ar:h.ar,thumb:null,bad:false});matched++}}
   prog('');render();
   const left=S.photos.filter(p=>p.desc==null).length;
   toast(S.photos.length?`Done: ${matched} Drive photos matched${left?`, ${left} not on this computer (tap Rescan Drive to scan those)`:''}${skipped?` · ${skipped} skipped (HEIC)`:''}`
@@ -606,62 +669,102 @@ function openBulk(){$('bulkNames').value=S.people.map(p=>p.name).join('\n');$('m
 function saveBulk(){
   const names=[...new Set($('bulkNames').value.split(/[\n,]+/).map(x=>x.trim()).filter(Boolean))];
   let n=0;for(const nm of names)if(!S.people.some(p=>p.name.toLowerCase()===nm.toLowerCase())){S.people.push({name:nm,avatar:null,face:null,descs:[],no:[],yes:[]});n++}
-  save('fs_people',S.people);closeM('mBulk');renderPeople();render();
+  savePeople();closeM('mBulk');renderPeople();render();
   toast(n?`${n} profiles created. Next: tap "Find people"`:'No new names');
 }
 
 // ---------- Find people: group similar faces ----------
-const CL={list:[],shown:0,names:{}};
-function allFaces(){const out=[];for(const p of S.photos)if(p.desc&&p.boxes)p.desc.forEach((d,i)=>{const b=p.boxes[i];if(b&&b[2]>=25)out.push({id:p.id,i,d,size:b[2]})});return out}   // skip tiny background faces
+const CL={list:[],shown:0,names:{},rm:{},open:{}};
+function allFaces(){const out=[];for(const p of S.photos)if(p.desc&&p.boxes)p.desc.forEach((d,i)=>{const b=p.boxes[i],q=qOf(p,i);if(b&&q>=40)out.push({id:p.id,i,d,size:b[2],q})});
+  return out.sort((a,b)=>b.q-a.q)}   // clearest faces first; blurry / side-on / tiny faces left out
 async function clusterFaces(faces,onProg){
-  const T=0.45,cs=[];   // greedy: join the nearest group if close enough, else start a new one
+  const T=0.40,cs=[];   // greedy: join the nearest group if close enough (and not already in that photo), else start a new one
   for(let n=0;n<faces.length;n++){const f=faces[n];let best=-1,bd=9;
-    for(let k=0;k<cs.length;k++){const v=dist(f.d,cs[k].c);if(v<bd){bd=v;best=k}}
-    if(best>=0&&bd<T){const c=cs[best];c.m.push(f);const m=c.m.length;for(let j=0;j<128;j++)c.c[j]+=(f.d[j]-c.c[j])/m}
-    else cs.push({c:f.d.slice(),m:[f]});
+    for(let k=0;k<cs.length;k++){if(cs[k].ph.has(f.id))continue;const v=dist(f.d,cs[k].c);if(v<bd){bd=v;best=k}}
+    if(best>=0&&bd<T){const c=cs[best];c.m.push(f);c.ph.add(f.id);const m=c.m.length;for(let j=0;j<128;j++)c.c[j]+=(f.d[j]-c.c[j])/m}
+    else cs.push({c:f.d.slice(),m:[f],ph:new Set([f.id])});
     if(n%400===399){onProg(n/faces.length);await new Promise(r=>setTimeout(r,0))}}
-  // merge groups that drifted close together
+  // merge groups only if very close AND never seen together in one photo
   cs.sort((a,b)=>b.m.length-a.m.length);
-  for(let a=0;a<cs.length;a++)for(let b=a+1;b<cs.length;b++)if(cs[b]&&cs[a]&&dist(cs[a].c,cs[b].c)<0.38){cs[a].m.push(...cs[b].m);cs[b]=null}
+  for(let a=0;a<cs.length;a++)for(let b=a+1;b<cs.length;b++){if(!cs[a]||!cs[b])continue;
+    if(dist(cs[a].c,cs[b].c)<0.33&&![...cs[b].ph].some(x=>cs[a].ph.has(x))){cs[a].m.push(...cs[b].m);cs[b].ph.forEach(x=>cs[a].ph.add(x));cs[b]=null}}
   return cs.filter(c=>c&&new Set(c.m.map(f=>f.id)).size>=2).sort((a,b)=>b.m.length-a.m.length);
 }
-function guessName(c){let best=null,bd=0.5;for(const pr of S.people)for(const x of pr.descs){const v=dist(c.c,x);if(v<bd){bd=v;best=pr}}return best?best.name:''}
+function guessName(c){let best=null,bd=0.42;for(const pr of S.people)for(const x of pr.descs){const v=dist(c.c,x);if(v<bd){bd=v;best=pr}}return best?best.name:''}
 async function openFind(){
   const faces=allFaces();
   if(!faces.length){toast(S.photos.some(p=>p.desc==null)?'Wait for the face scan to finish':'No faces found yet — tap Rescan Drive');return}
   if(S.photos.some(p=>p.desc==null))toast('Scan still running — groups will improve when it finishes');
   $('mFind').classList.add('on');$('clusters').innerHTML='<p class="status">Grouping faces…</p>';
   CL.list=await clusterFaces(faces,f=>$('clusters').innerHTML=`<p class="status">Grouping faces… ${Math.round(f*100)}%</p>`);
-  CL.shown=0;CL.names={};
+  CL.shown=0;CL.names={};CL.rm={};CL.open={};
   $('nameList').innerHTML=S.people.map(p=>`<option value="${esc(p.name)}">`).join('');
   $('findSub').textContent=`${faces.length} faces → ${CL.list.length} groups. Biggest groups first. Name your ${S.people.length||15} family members; leave strangers blank.`;
   $('clusters').innerHTML='';moreClusters();
 }
+function clusterHtml(idx){
+  const c=CL.list[idx];CL.rm[idx]=CL.rm[idx]||new Set();
+  // least-typical faces first, so mistakes are easy to spot; then the rest
+  const m=[...c.m].map(f=>({f,d:dist(f.d,c.c)})).sort((a,b)=>b.d-a.d);
+  const lim=CL.open[idx]?m.length:Math.min(m.length,18);
+  const g=CL.names[idx]??'';
+  return `<div class="top"><input list="nameList" placeholder="Name (blank = skip)" value="${esc(g)}" oninput="CL.names[${idx}]=this.value.trim();this.closest('.cl').classList.toggle('skip',!this.value.trim())">
+      <span class="cnt">${new Set(c.m.map(f=>f.id)).size} photos${CL.guess[idx]?' · looks like '+esc(CL.guess[idx]):''}</span></div>
+    <div class="faces">${m.slice(0,lim).map(({f})=>{const key=f.id+':'+f.i;return `<div class="crop ${CL.rm[idx].has(key)?'x':''}" data-k="${key}" title="Tap if this is someone else" style="${faceRef(f,56)||''}"></div>`}).join('')}
+      ${m.length>lim?`<div class="more" data-more="1">+${m.length-lim}</div>`:''}</div>`;
+}
+function bindCluster(el){const idx=+el.dataset.i;
+  el.querySelectorAll('.crop').forEach(c=>c.onclick=()=>{const k=c.dataset.k,R=CL.rm[idx];R.has(k)?R.delete(k):R.add(k);c.classList.toggle('x')});
+  const mo=el.querySelector('[data-more]');if(mo)mo.onclick=()=>{CL.open[idx]=true;el.innerHTML=clusterHtml(idx);bindCluster(el)};
+}
 function moreClusters(){
-  const from=CL.shown,to=Math.min(CL.list.length,from+20);
-  const html=CL.list.slice(from,to).map((c,k)=>{const idx=from+k;
-    // show 4 faces spread across the group, largest/clearest first
-    const m=[...c.m].sort((a,b)=>b.size-a.size),pick=[0,1,2,3].map(j=>m[Math.floor(j*m.length/4)]).filter((v,i,a)=>v&&a.indexOf(v)===i);
-    const g=guessName(c);if(g)CL.names[idx]=g;
-    return `<div class="cl" data-i="${idx}"><div class="faces">${pick.map(f=>`<div class="crop" style="${faceRef(f,56)||''}"></div>`).join('')}</div>
-      <div class="meta"><input list="nameList" placeholder="Name (blank = skip)" value="${esc(g)}" oninput="CL.names[${idx}]=this.value.trim();this.closest('.cl').classList.toggle('skip',!this.value.trim())">
-      <div class="cnt">${new Set(c.m.map(f=>f.id)).size} photos${g?' · looks like '+esc(g):''}</div></div></div>`}).join('');
+  CL.guess=CL.guess||{};
+  const from=CL.shown,to=Math.min(CL.list.length,from+15);
+  for(let idx=from;idx<to;idx++){const g=guessName(CL.list[idx]);CL.guess[idx]=g;if(g&&CL.names[idx]==null)CL.names[idx]=g}
+  const html=CL.list.slice(from,to).map((c,k)=>`<div class="cl ${CL.names[from+k]?'':'skip'}" data-i="${from+k}">${clusterHtml(from+k)}</div>`).join('');
   $('clusters').insertAdjacentHTML('beforeend',html);CL.shown=to;
+  $('clusters').querySelectorAll('.cl').forEach(el=>{if(!el.dataset.b){el.dataset.b=1;bindCluster(el)}});
   $('findMore').classList.toggle('hide',CL.shown>=CL.list.length);
 }
 function saveClusters(){
   let made=0,linked=0;
-  for(const [k,name] of Object.entries(CL.names)){if(!name)continue;const c=CL.list[+k];if(!c)continue;
+  for(const [k,name] of Object.entries(CL.names)){if(!name)continue;const c0=CL.list[+k];if(!c0)continue;
+    const R=CL.rm[+k]||new Set(),keep=c0.m.filter(f=>!R.has(f.id+':'+f.i)),gone=c0.m.filter(f=>R.has(f.id+':'+f.i));
+    if(!keep.length)continue;
+    const cc=keep[0].d.map((_,j)=>keep.reduce((a,f)=>a+f.d[j],0)/keep.length);const c={c:cc,m:keep};   // recentre without the removed faces
     let pr=S.people.find(p=>p.name.toLowerCase()===name.toLowerCase());
     if(!pr){pr={name,avatar:null,face:null,descs:[],no:[],yes:[]};S.people.push(pr);made++}else linked++;
-    // keep the group centre + a few varied examples (different angles/ages) — max 12 per person
-    const m=[...c.m].sort((a,b)=>dist(a.d,c.c)-dist(b.d,c.c));
-    const ex=[c.c.slice(),...[0.25,0.5,0.75,0.9].map(q=>m[Math.floor(q*(m.length-1))].d)];
-    for(const d of ex)if(pr.descs.length<12&&!pr.descs.some(x=>dist(x,d)<0.12))pr.descs.push(d);
-    if(!pr.avatar&&!pr.face){const best=[...c.m].sort((a,b)=>b.size-a.size)[0];pr.face={id:best.id,i:best.i}}
+    // keep clear faces from the core of the group (not the edges, where mistakes live) — max 16 per person
+    const m=c.m.filter(f=>dist(f.d,c.c)<0.32).sort((a,b)=>b.q-a.q);
+    const ex=[c.c.slice(),...m.slice(0,8).map(f=>f.d)];
+    for(const d of ex)if(pr.descs.length<16&&!pr.descs.some(x=>dist(x,d)<0.15))pr.descs.push(d);
+    if(!pr.avatar&&!pr.face){const best=[...c.m].sort((a,b)=>b.q-a.q)[0];pr.face={id:best.id,i:best.i}}
+    // faces you removed: remember they are NOT this person
+    pr.neg=pr.neg||[];for(const f of gone){pr.neg.push(f.d)}while(pr.neg.length>60)pr.neg.shift();
   }
-  save('fs_people',S.people);closeM('mFind');renderPeople();render();
+  savePeople();closeM('mFind');renderPeople();render();
   toast(`Saved: ${made} new, ${linked} updated. Tap a face to see their photos.`);
+  if(canWrite())saveSharedIndex(false);
+}
+
+// ---------- Review matches (face crops, least certain first) ----------
+const RV={pi:-1,items:[],x:new Set()};
+function openReview(){
+  const pi=+S.tab.slice(1),pr=S.people[pi];if(!pr)return;RV.pi=pi;RV.x=new Set();
+  RV.items=S.photos.filter(p=>isMatch(p,pr)).map(p=>{const A=assign(p)||[];let i=A.indexOf(pi);let d=i>=0?p._d[i]:0;
+    if(i<0){const c=closestFace(p,pr);i=c.i;d=c.dist}return{p,i,d}}).filter(r=>r.i>=0).sort((a,b)=>b.d-a.d);
+  $('revTitle').textContent=`Review ${pr.name} (${RV.items.length})`;
+  $('revGrid').innerHTML=RV.items.slice(0,300).map((r,k)=>`<div class="rv" data-k="${k}"><div class="crop" style="${cropStyle(r.p,r.p.boxes?.[r.i],76)||''}"></div><small>${Math.round((1-r.d)*100)}%</small></div>`).join('');
+  $('revGrid').querySelectorAll('.rv').forEach(el=>el.onclick=()=>{const k=+el.dataset.k;RV.x.has(k)?RV.x.delete(k):RV.x.add(k);el.classList.toggle('x')});
+  $('mRev').classList.add('on');
+}
+function saveReview(){
+  const pr=S.people[RV.pi];if(!pr)return closeM('mRev');pr.no=pr.no||[];pr.neg=pr.neg||[];
+  for(const k of RV.x){const r=RV.items[k];pr.no.push(r.p.id);pr.yes=(pr.yes||[]).filter(x=>x!==r.p.id);pr.neg.push(r.p.desc[r.i])}
+  while(pr.neg.length>60)pr.neg.shift();
+  // drop any saved example that sits closer to the rejected faces than to the person's core
+  if(RV.x.size&&pr.descs.length>2){const c=pr.descs[0];pr.descs=pr.descs.filter((d,i)=>i===0||!pr.neg.some(n=>dist(d,n)<0.25&&dist(d,n)<dist(d,c)))}
+  savePeople();closeM('mRev');render();toast(`${RV.x.size} wrong matches removed from ${pr.name}`);
   if(canWrite())saveSharedIndex(false);
 }
 
@@ -695,6 +798,7 @@ function render(){
   });
   $('selbar').classList.toggle('hide',!S.sel.size);$('selN').textContent=`${S.sel.size} selected`;
   $('dlBtn').disabled=!S.sel.size;$('dlBtn').textContent=`Download selected (${S.sel.size})`;
+  $('btnReview').classList.toggle('hide',!(S.tab.startsWith('p')&&list.length));
   $('dlAllBtn').disabled=!list.length;$('dlAllBtn').textContent=`Download all (${list.length})`;
 }
 $('thr').oninput=render;
