@@ -933,6 +933,9 @@ async function showLb(){
     const names=S.people.map((x,i)=>`${i+1}. ${x.name}`).join('\n');const a=prompt(`Who is in this photo? Type a number:\n${names}`);const i=parseInt(a)-1;
     if(S.people[i])tagPhoto(p,i,true)};
   $('lbCount').textContent=`${LB.i+1} / ${LB.list.length}`;$('lbName').textContent=p.name;
+  // preload neighbours so next/previous is instant
+  [LB.list[LB.i+1],LB.list[LB.i-1]].forEach(n=>{if(n){const u=(n.tl&&!n.tlBad)?thumbUrl(n,MOBILE?1600:2048):n.thumb;if(u)(new Image()).src=u}});
+  if(!load('fs_lbtip',0)){save('fs_lbtip',1);toast(matchMedia('(hover:none)').matches?'Tip: swipe left/right for next/previous, swipe down to close':'Tip: use ← → keys for next/previous, Esc to close')}
   $('lbDl').onclick=()=>ANDROID?directSave([p],'hd'):openDlList([p],'Download photo','hd');$('lbDlS').onclick=()=>ANDROID?directSave([p],'std'):openDlList([p],'Download photo','std');
   $('lbDrive').onclick=()=>window.open('https://drive.google.com/file/d/'+p.id+'/view','_blank');
   if(LB.url){URL.revokeObjectURL(LB.url);LB.url=null}
