@@ -113,14 +113,28 @@ code{background:#f3ede4;padding:1px 5px;border-radius:5px;font-size:12px}
 .cl.skip{opacity:.4}
 .findbar{position:sticky;bottom:-22px;margin:14px -22px -22px;padding:12px 22px calc(12px + env(safe-area-inset-bottom));background:#fff;border-top:1px solid var(--line);flex-wrap:nowrap}.findbar button{white-space:nowrap}
 @media (max-width:640px){.findbar{bottom:calc(-20px - env(safe-area-inset-bottom));margin:14px -16px calc(-20px - env(safe-area-inset-bottom));padding:12px 16px calc(12px + env(safe-area-inset-bottom))}.person .av.crop{width:58px;height:58px}.cl .faces .crop{width:48px;height:48px}}
+body:not(.isadmin) .adm{display:none!important}
 .toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#2a241d;color:#fff;padding:10px 18px;border-radius:10px;z-index:60;opacity:0;transition:.3s;pointer-events:none}.toast.on{opacity:1}
 </style>
 </head>
 <body>
 <nav>
   <div class="logo">Family<b>Snap</b></div>
-  <div class="row"><span class="status" id="who"></span><button id="btnSettings" onclick="showSetup()">Settings</button></div>
+  <div class="row"><span class="status" id="who"></span><button id="btnOut" class="hide" onclick="signOut(true)">Sign out</button><button id="btnSettings" onclick="showSetup()">Settings</button></div>
 </nav>
+
+<!-- LANDING (dedicated family link) -->
+<section id="landing" class="wrap hide" style="max-width:460px;text-align:center;padding-top:60px">
+  <div class="card" style="padding:32px 24px">
+    <div style="font-size:46px">📸</div>
+    <h2 id="landTitle" style="font-size:26px;margin-top:8px">Family Photos</h2>
+    <p class="status" style="margin:8px 0 22px">Sign in with your Gmail to see the family album and find every photo you're in.</p>
+    <button class="p" id="btnLogin" onclick="login()" style="width:100%;padding:14px;font-size:17px">Login with Gmail</button>
+    <p class="status" id="landHint" style="margin-top:14px"></p>
+    <details style="text-align:left;margin-top:18px"><summary class="status">First time? Google shows a warning</summary>
+      <p class="status" style="margin-top:8px">Google shows "Google hasn't verified this app" for small private apps. Tap <b>Advanced</b> → <b>Go to … (unsafe)</b> → <b>Continue</b>. The app can only read photos; it can't change or delete anything.</p></details>
+  </div>
+</section>
 
 <!-- SETUP -->
 <section id="setup" class="wrap" style="max-width:640px">
@@ -161,16 +175,16 @@ code{background:#f3ede4;padding:1px 5px;border-radius:5px;font-size:12px}
   <div class="card">
     <div class="row" style="justify-content:space-between">
       <div><h2 id="title">Family photos</h2><span class="status" id="meta"></span></div>
-      <div class="row"><button id="btnConnect" class="p hide" onclick="connect(true)">Sign in with Google</button><button onclick="refresh()">Rescan Drive</button><button onclick="$('localDir').click()" title="Pick the same photos folder on this computer (e.g. D:\Photos). Much faster than scanning from Drive.">Scan from computer</button><input type="file" id="localDir" webkitdirectory directory multiple hidden><button id="btnShareIdx" onclick="saveSharedIndex(true)" title="Saves face-scan results into the Drive folder so family phones skip scanning">Save scan for family</button></div>
+      <div class="row"><button id="btnConnect" class="p hide" onclick="connect(true)">Sign in with Google</button><button onclick="refresh()">Rescan Drive</button><button class="adm" onclick="$('localDir').click()" title="Pick the same photos folder on this computer (e.g. D:\Photos). Much faster than scanning from Drive.">Scan from computer</button><input type="file" id="localDir" webkitdirectory directory multiple hidden><button class="adm" id="btnShareIdx" onclick="saveSharedIndex(true)" title="Saves face-scan results into the Drive folder so family phones skip scanning">Save scan for family</button></div>
     </div>
     <div id="noAccess" class="hide" style="background:#fff3e6;border:1px solid #f0c9a0;border-radius:12px;padding:14px;margin-top:12px">
       <b>You don't have access to the family photos yet.</b>
       <p class="status" style="margin:4px 0 10px">Tap below, then tap <b>Request access</b> on the Google Drive page. The family admin gets an email and approves it. Then come back here and tap Rescan Drive.</p>
-      <div class="row"><button class="p" onclick="window.open('https://drive.google.com/drive/folders/'+S.cfg.folderId,'_blank')">Request access</button><button onclick="signOut()">Use another Gmail</button></div>
+      <div class="row"><button class="p" onclick="window.open('https://drive.google.com/drive/folders/'+S.cfg.folderId,'_blank')">Request access</button><button onclick="signOut(true)">Use another Gmail</button></div>
     </div>
     <div id="progWrap" class="hide"><div class="status" id="prog"></div><div class="bar"><i id="progBar"></i></div></div>
     <div class="row" style="justify-content:space-between;margin-top:14px"><label class="f" style="margin:0">Whose photos?</label>
-      <div class="row" style="gap:6px"><button onclick="openBulk()">Family list</button><button class="p" id="btnFind" onclick="openFind()">Find people</button></div></div>
+      <div class="row" style="gap:6px"><button class="adm" onclick="openBulk()">Family list</button><button class="p adm" id="btnFind" onclick="openFind()">Find people</button></div></div>
     <div class="people" id="people"></div>
     <p class="status" id="faceHelp">Add a person with a selfie. Their photos appear in their own tab.</p>
   </div>
@@ -243,6 +257,13 @@ code{background:#f3ede4;padding:1px 5px;border-radius:5px;font-size:12px}
 <div class="toast" id="toast"></div>
 
 <script>
+// ===== Dedicated family link: this page always opens this Drive folder =====
+const FIXED={
+  mode:'oauth',
+  folderId:'1Zx73QZIJ0ZNKjuWTtU2QAPWUJ7Idnt7f',
+  clientId:'261736213558-0hflq5j5h4p55hsp439t9pg98nlkc7eg.apps.googleusercontent.com',   // ← Google Cloud → Credentials → OAuth 2.0 Client ID
+  gmailOnly:true
+};
 const $=id=>document.getElementById(id);
 const API='https://www.googleapis.com/drive/v3/files';
 const SCOPE='https://www.googleapis.com/auth/drive.readonly';
@@ -285,7 +306,7 @@ let tokenClient=null,tokenWait=null;
 function connect(interactive){
   if(S.cfg.mode!=='oauth')return refresh();
   if(!window.google?.accounts?.oauth2){toast('Google sign-in still loading — try again');return}
-  if(!tokenClient)tokenClient=google.accounts.oauth2.initTokenClient({client_id:S.cfg.clientId,scope:SCOPE,callback:r=>{
+  if(!tokenClient)tokenClient=google.accounts.oauth2.initTokenClient({client_id:S.cfg.clientId,scope:SCOPE,...(load('fs_email','')?{login_hint:load('fs_email','')}:{}),callback:r=>{
     if(r.error){toast('Sign-in failed: '+r.error);return}
     S.token=r.access_token;S.tokenExp=Date.now()+(r.expires_in-60)*1000;S.tokResp=r;$('btnConnect').classList.add('hide');
     if(S.writeWait){const w=S.writeWait;S.writeWait=null;w(r);return}
@@ -294,11 +315,25 @@ function connect(interactive){
 }
 async function afterSignIn(){
   try{const a=await api('https://www.googleapis.com/drive/v3/about?fields=user(emailAddress,displayName)');const em=(a.user?.emailAddress||'').toLowerCase();
-    if(S.cfg.gmailOnly!==false&&!/@gmail\.com$|@googlemail\.com$/.test(em)){toast('Please sign in with a Gmail account');$('who').textContent=em+' (not allowed)';signOut();return}
-    S.email=em;$('who').textContent=em;}catch(e){if(e.message==='auth')return}
+    if(S.cfg.gmailOnly!==false&&!/@gmail\.com$|@googlemail\.com$/.test(em)){signOut(true);$('landHint').textContent='Please use a personal @gmail.com account ('+em+' is not allowed).';return}
+    S.email=em;$('who').textContent=em;save('fs_email',em);}catch(e){if(e.message==='auth')return}
+  $('btnOut').classList.remove('hide');
+  if(FIXED.folderId){$('landing').classList.add('hide');openMain()}
+  // folder owner / editors get the setup tools
+  try{const f=await api(`${API}/${S.cfg.folderId}?fields=name,capabilities(canEdit)&supportsAllDrives=true`);
+    document.body.classList.toggle('isadmin',!!f.capabilities?.canEdit);if(f.name)$('title').textContent=f.name}
+  catch(e){if(e.message==='auth')return;document.body.classList.remove('isadmin');if(/^(404|403)/.test(e.message)){$('noAccess').classList.remove('hide');prog('');return}}
   refresh();
 }
-function signOut(){try{if(S.token)google.accounts.oauth2.revoke(S.token,()=>{})}catch{}S.token=null;S.email=null;$('who').textContent='';$('noAccess').classList.add('hide');
+function login(){
+  if(!window.google?.accounts?.oauth2){$('landHint').textContent='Loading Google sign-in… tap again in a second.';return}
+  if(/PASTE_YOUR/.test(S.cfg.clientId)){$('landHint').textContent='Setup incomplete: the OAuth Client ID is missing in this page.';return}
+  connect(true);
+}
+function signOut(full){if(full){try{localStorage.removeItem('fs_email')}catch{};document.body.classList.remove('isadmin');$('btnOut').classList.add('hide');
+    if(FIXED.folderId){$('main').classList.add('hide');$('landing').classList.remove('hide');$('landHint').textContent='Signed out.'}}
+  signOut0()}
+function signOut0(){try{if(S.token)google.accounts.oauth2.revoke(S.token,()=>{})}catch{}S.token=null;S.email=null;$('who').textContent='';$('noAccess').classList.add('hide');
   S.photos=[];S.folders=[];render();$('btnConnect').classList.remove('hide');$('btnConnect').textContent='Sign in with Google'}
 function needAuth(){S.token=null;$('btnConnect').classList.remove('hide');$('btnConnect').textContent='Sign in again';toast('Session expired — sign in again')}
 async function api(url,asBlob){
@@ -811,7 +846,13 @@ function copyInvite(){
   history.replaceState(null,'',location.pathname+location.search)})();
 
 // ---------- Boot ----------
-if(S.cfg.folderId){openMain();if(S.cfg.mode==='key')refresh();else{$('btnConnect').classList.remove('hide');$('meta').textContent='Sign in with your Gmail to see family photos'}}
+if(FIXED.folderId){
+  S.cfg={...S.cfg,...FIXED};$('btnSettings').classList.add('hide');$('setup').classList.add('hide');$('main').classList.add('hide');
+  const em=load('fs_email','');
+  if(em){$('btnLogin').textContent='Continue as '+em;$('landHint').innerHTML='Not you? <a href="#" onclick="localStorage.removeItem(\'fs_email\');location.reload();return false">Use another Gmail</a>'}
+  $('landing').classList.remove('hide');
+}
+else if(S.cfg.folderId){openMain();if(S.cfg.mode==='key')refresh();else{$('btnConnect').classList.remove('hide');$('meta').textContent='Sign in with your Gmail to see family photos'}}
 else showSetup();
 </script>
 </body>
