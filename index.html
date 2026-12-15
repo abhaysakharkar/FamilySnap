@@ -65,8 +65,12 @@ code{background:#f3ede4;padding:1px 5px;border-radius:5px;font-size:12px}
 .lbTop{position:absolute;top:0;left:0;right:0;display:flex;align-items:center;gap:12px;padding:calc(10px + env(safe-area-inset-top)) 14px 10px;color:#ddd;font-size:13px;background:linear-gradient(#000a,#0000);z-index:2}
 .lbTop #lbName{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .lbX{background:none;border:0;color:#fff;font-size:22px;padding:6px 10px}
-.lbStage{flex:1;width:100%;display:flex;align-items:center;justify-content:center;overflow:hidden;touch-action:pan-y pinch-zoom}
-.lb img{max-width:100%;max-height:calc(100vh - 140px);max-height:calc(100dvh - 140px);object-fit:contain;border-radius:0;transition:transform .2s}
+.lbStage{flex:1;width:100%;position:relative;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+.lbTrack{position:absolute;inset:0;display:flex;width:300%;transform:translate3d(-33.3333%,0,0);will-change:transform}
+.lbSlide{width:33.3333%;height:100%;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.lbSlide img{transform-origin:0 0;will-change:transform;-webkit-user-drag:none;pointer-events:none}
+.modal.lb{transition:background-color .15s}
+.lb img{max-width:100%;max-height:calc(100vh - 140px);max-height:calc(100dvh - 140px);object-fit:contain;border-radius:0}
 .lbNav{position:absolute;top:50%;transform:translateY(-50%);background:rgba(255,255,255,.15);border:0;color:#fff;font-size:34px;width:48px;height:64px;border-radius:12px;z-index:2}
 .lbNav.prev{left:10px}.lbNav.next{right:10px}
 .lb .acts{display:flex;gap:8px;justify-content:center;padding:10px 12px calc(12px + env(safe-area-inset-bottom));width:100%}
@@ -183,7 +187,7 @@ body:not(.isadmin) .adm{display:none!important}
   <div class="card">
     <div class="row" style="justify-content:space-between">
       <div><h2 id="title">Family photos</h2><span class="status" id="meta"></span></div>
-      <div class="row"><button id="btnConnect" class="p hide" onclick="connect(true)">Sign in with Google</button><button onclick="refresh()">Rescan Drive</button><button class="adm" onclick="$('localDir').click()" title="Pick the same photos folder on this computer (e.g. D:\Photos). Much faster than scanning from Drive.">Scan from computer</button><input type="file" id="localDir" webkitdirectory directory multiple hidden><button class="adm" id="btnShareIdx" onclick="saveSharedIndex(true)" title="Saves face-scan results into the Drive folder so family phones skip scanning">Save scan for family</button></div>
+      <div class="row"><button id="btnConnect" class="p hide" onclick="connect(true)">Sign in with Google</button><button class="adm" onclick="refresh()">Rescan Drive</button><button class="adm" onclick="$('localDir').click()" title="Pick the same photos folder on this computer (e.g. D:\Photos). Much faster than scanning from Drive.">Scan from computer</button><input type="file" id="localDir" webkitdirectory directory multiple hidden><button class="adm" id="btnShareIdx" onclick="saveSharedIndex(true)" title="Saves face-scan results into the Drive folder so family phones skip scanning">Save scan for family</button></div>
     </div>
     <div id="noAccess" class="hide" style="background:#fff3e6;border:1px solid #f0c9a0;border-radius:12px;padding:14px;margin-top:12px">
       <b>You don't have access to the family photos yet.</b>
@@ -257,7 +261,7 @@ body:not(.isadmin) .adm{display:none!important}
 <div class="modal lb" id="mLb">
   <div class="lbTop"><span id="lbCount"></span><span id="lbName"></span><button class="lbX" onclick="closeLb()" aria-label="Close">✕</button></div>
   <button class="lbNav prev" onclick="lbStep(-1)" aria-label="Previous">‹</button>
-  <div class="lbStage" id="lbStage"><img id="lbImg" alt=""></div>
+  <div class="lbStage" id="lbStage"><div class="lbTrack" id="lbTrack"><div class="lbSlide"><img alt="" draggable="false"></div><div class="lbSlide"><img alt="" draggable="false"></div><div class="lbSlide"><img alt="" draggable="false"></div></div></div>
   <button class="lbNav next" onclick="lbStep(1)" aria-label="Next">›</button>
   <div class="acts"><button id="lbDl" class="p">HD</button><button id="lbDlS" class="p">Standard</button><button id="lbTag">Tag</button><button id="lbDrive">Drive</button></div>
 </div>
@@ -279,7 +283,8 @@ const FIXED={
   mode:'oauth',
   folderId:'1Zx73QZIJ0ZNKjuWTtU2QAPWUJ7Idnt7f',
   clientId:'261736213558-0hflq5j5h4p55hsp439t9pg98nlkc7eg.apps.googleusercontent.com',   // ← Google Cloud → Credentials → OAuth 2.0 Client ID
-  gmailOnly:true
+  gmailOnly:true,
+  admins:['abhay.ashok.sakharkar@gmail.com']   // only these Gmail IDs see Rescan / Scan / Save scan / Find people
 };
 const $=id=>document.getElementById(id);
 const API='https://www.googleapis.com/drive/v3/files';
@@ -338,8 +343,8 @@ async function afterSignIn(){
   if(FIXED.folderId){$('landing').classList.add('hide');openMain()}
   // folder owner / editors get the setup tools
   try{const f=await api(`${API}/${S.cfg.folderId}?fields=name,capabilities(canEdit)&supportsAllDrives=true`);
-    document.body.classList.toggle('isadmin',!!f.capabilities?.canEdit);if(f.name)$('title').textContent=f.name}
-  catch(e){if(e.message==='auth')return;document.body.classList.remove('isadmin');if(/^(404|403)/.test(e.message)){$('noAccess').classList.remove('hide');prog('');return}}
+    document.body.classList.toggle('isadmin',FIXED.admins?.length?FIXED.admins.includes(S.email):!!f.capabilities?.canEdit);if(f.name)$('title').textContent=f.name}
+  catch(e){if(e.message==='auth')return;document.body.classList.toggle('isadmin',!!FIXED.admins?.includes(S.email));if(/^(404|403)/.test(e.message)){$('noAccess').classList.remove('hide');prog('');return}}
   refresh();
 }
 function login(){
@@ -919,40 +924,99 @@ async function startDl(){
   }catch(e){setP(e.message==='auth'?'Sign-in expired — sign in again and retry':'Error: '+e.message,0)}
   DL.running=false;$('dlGo').disabled=false;$('dlCancel').textContent='Close';
 }
-const LB={list:[],i:0,url:null,seq:0};
-function openLb(id){LB.list=current();LB.i=Math.max(0,LB.list.findIndex(p=>p.id===id));$('mLb').classList.add('on');document.body.style.overflow='hidden';showLb()}
-function closeLb(){closeM('mLb');document.body.style.overflow='';if(LB.url){URL.revokeObjectURL(LB.url);LB.url=null}}
-function lbStep(d){const n=LB.i+d;if(n<0||n>=LB.list.length)return;LB.i=n;showLb()}
+// ---------- Photo viewer: 3-slide carousel that follows your finger ----------
+const LB={list:[],i:0,url:null,seq:0,busy:false,zoom:1,tx:0,ty:0};
+const lbTrack=$('lbTrack'),lbSt=$('lbStage');
+let SL=[...lbTrack.children];                                    // [prev, current, next]
+const curImg=()=>SL[1].querySelector('img');
+function prevUrl(p){return p?((p.tl&&!p.tlBad)?thumbUrl(p,MOBILE?1600:2048):(p.thumb||'')):''}
+function fill(slide,p){const im=slide.querySelector('img');const u=prevUrl(p);if(im.getAttribute('src')!==u){if(u)im.src=u;else im.removeAttribute('src')}im.style.transform='';im.style.visibility=p?'':'hidden'}
+function setTrack(px,anim){lbTrack.style.transition=anim?'transform .28s cubic-bezier(.2,.8,.2,1)':'none';lbTrack.style.transform=`translate3d(calc(-33.3333% + ${px}px),0,0)`}
+function resetZoom(){LB.zoom=1;LB.tx=LB.ty=0;curImg().style.transform=''}
+function openLb(id){LB.list=current();LB.i=Math.max(0,LB.list.findIndex(p=>p.id===id));$('mLb').classList.add('on');document.body.style.overflow='hidden';
+  fill(SL[0],LB.list[LB.i-1]);fill(SL[1],LB.list[LB.i]);fill(SL[2],LB.list[LB.i+1]);setTrack(0,false);showLb()}
+function closeLb(){closeM('mLb');document.body.style.overflow='';$('mLb').style.backgroundColor='';if(LB.url){URL.revokeObjectURL(LB.url);LB.url=null};resetZoom()}
+// slide to neighbour, then rotate the slides so the current image is never reloaded
+function lbStep(d){
+  const n=LB.i+d;if(LB.busy)return;
+  if(n<0||n>=LB.list.length){setTrack(0,true);return}
+  LB.busy=true;resetZoom();setTrack(-d*lbSt.clientWidth,true);
+  const done=()=>{lbTrack.removeEventListener('transitionend',done);clearTimeout(tm);
+    if(d>0){const f=SL.shift();lbTrack.appendChild(f);SL.push(f)}else{const l=SL.pop();lbTrack.insertBefore(l,lbTrack.firstChild);SL.unshift(l)}
+    LB.i=n;setTrack(0,false);fill(d>0?SL[2]:SL[0],LB.list[d>0?n+1:n-1]);LB.busy=false;showLb()};
+  const tm=setTimeout(done,400);lbTrack.addEventListener('transitionend',done);
+}
 async function showLb(){
   const p=LB.list[LB.i];if(!p)return closeLb();const seq=++LB.seq;
-  $('lbImg').style.transform='';$('lbImg').src=(p.tl&&!p.tlBad)?thumbUrl(p,MOBILE?1600:2048):(p.thumb||'');
+  if(!curImg().getAttribute('src'))fill(SL[1],p);
   const inPerson=S.tab.startsWith('p')&&S.people[+S.tab.slice(1)];
   $('lbTag').classList.toggle('hide',!S.people.length);
   $('lbTag').textContent=inPerson?`Not ${inPerson.name}`:'Tag person';
-  $('lbTag').onclick=()=>{if(inPerson){tagPhoto(p,+S.tab.slice(1),false);LB.list=current();if(LB.i>=LB.list.length)LB.i=LB.list.length-1;LB.list.length?showLb():closeLb();return}
+  $('lbTag').onclick=()=>{if(inPerson){tagPhoto(p,+S.tab.slice(1),false);LB.list=current();if(LB.i>=LB.list.length)LB.i=LB.list.length-1;
+      if(!LB.list.length)return closeLb();fill(SL[0],LB.list[LB.i-1]);fill(SL[1],LB.list[LB.i]);fill(SL[2],LB.list[LB.i+1]);return showLb()}
     const names=S.people.map((x,i)=>`${i+1}. ${x.name}`).join('\n');const a=prompt(`Who is in this photo? Type a number:\n${names}`);const i=parseInt(a)-1;
     if(S.people[i])tagPhoto(p,i,true)};
   $('lbCount').textContent=`${LB.i+1} / ${LB.list.length}`;$('lbName').textContent=p.name;
-  // preload neighbours so next/previous is instant
-  [LB.list[LB.i+1],LB.list[LB.i-1]].forEach(n=>{if(n){const u=(n.tl&&!n.tlBad)?thumbUrl(n,MOBILE?1600:2048):n.thumb;if(u)(new Image()).src=u}});
-  if(!load('fs_lbtip',0)){save('fs_lbtip',1);toast(matchMedia('(hover:none)').matches?'Tip: swipe left/right for next/previous, swipe down to close':'Tip: use ← → keys for next/previous, Esc to close')}
+  // warm the cache one further in each direction
+  [LB.list[LB.i+2],LB.list[LB.i-2]].forEach(n=>{const u=prevUrl(n);if(u)(new Image()).src=u});
+  if(!load('fs_lbtip',0)){save('fs_lbtip',1);toast(matchMedia('(hover:none)').matches?'Tip: swipe left/right for next/previous, swipe down to close, pinch or double-tap to zoom':'Tip: use ← → keys for next/previous, Esc to close')}
   $('lbDl').onclick=()=>ANDROID?directSave([p],'hd'):openDlList([p],'Download photo','hd');$('lbDlS').onclick=()=>ANDROID?directSave([p],'std'):openDlList([p],'Download photo','std');
   $('lbDrive').onclick=()=>window.open('https://drive.google.com/file/d/'+p.id+'/view','_blank');
   if(LB.url){URL.revokeObjectURL(LB.url);LB.url=null}
-  // phones load a 2048px version (fast on mobile data); desktops load the original
   if(p.tl&&!p.tlBad&&MOBILE)return;   // Drive's preview is sharp enough on phones; saves mobile data
+  await new Promise(r=>setTimeout(r,350));if(seq!==LB.seq)return;   // don't download originals while flicking through
   try{const v=MOBILE?await getVersion(p,'std'):{blob:await api(`${API}/${p.id}?alt=media&supportsAllDrives=true`,true)};
-    if(seq!==LB.seq||!$('mLb').classList.contains('on'))return;LB.url=URL.createObjectURL(v.blob);$('lbImg').src=LB.url}catch{}
+    if(seq!==LB.seq||!$('mLb').classList.contains('on'))return;
+    const u=URL.createObjectURL(v.blob),pre=new Image();pre.src=u;await pre.decode().catch(()=>{});   // swap only once decoded: no flash
+    if(seq!==LB.seq){URL.revokeObjectURL(u);return}LB.url=u;curImg().src=u}catch{}
 }
 document.addEventListener('keydown',e=>{if(!$('mLb').classList.contains('on'))return;if(e.key==='ArrowLeft')lbStep(-1);if(e.key==='ArrowRight')lbStep(1);if(e.key==='Escape')closeLb()});
-(()=>{let x0=null,y0=0,t0=0;const st=$('lbStage');
-  st.addEventListener('touchstart',e=>{if(e.touches.length!==1){x0=null;return}x0=e.touches[0].clientX;y0=e.touches[0].clientY;t0=Date.now()},{passive:true});
-  st.addEventListener('touchmove',e=>{if(x0==null||e.touches.length!==1)return;const dx=e.touches[0].clientX-x0,dy=e.touches[0].clientY-y0;
-    $('lbImg').style.transition='none';$('lbImg').style.transform=Math.abs(dx)>Math.abs(dy)?`translateX(${dx}px)`:dy>0?`translateY(${dy}px) scale(${1-Math.min(dy,300)/1200})`:''},{passive:true});
-  st.addEventListener('touchend',e=>{if(x0==null)return;const t=e.changedTouches[0],dx=t.clientX-x0,dy=t.clientY-y0;x0=null;$('lbImg').style.transition='';
-    if(Math.abs(dx)>60&&Math.abs(dx)>Math.abs(dy))lbStep(dx<0?1:-1);else if(dy>110)closeLb();
-    $('lbImg').style.transform=''});
-  st.addEventListener('click',e=>{if(e.target===st)closeLb()});
+
+// Touch: swipe (follows finger, flick velocity), swipe down to close, pinch / double-tap zoom, drag when zoomed
+(()=>{
+  let mode=null,x0=0,y0=0,t0=0,dx=0,dy=0,lastX=0,lastT=0,vx=0,raf=0,pd0=0,z0=1,c0=null,tx0=0,ty0=0,lastTap=0;
+  const W=()=>lbSt.clientWidth;
+  const applyZoom=()=>{curImg().style.transform=LB.zoom>1?`translate3d(${LB.tx}px,${LB.ty}px,0) scale(${LB.zoom})`:''};
+  const clampPan=()=>{const im=curImg(),w=im.clientWidth*LB.zoom,h=im.clientHeight*LB.zoom;
+    const mx=Math.max(0,(w-im.clientWidth)),my=Math.max(0,(h-im.clientHeight));LB.tx=Math.min(0,Math.max(-mx,LB.tx));LB.ty=Math.min(0,Math.max(-my,LB.ty))};
+  const pt=t=>({x:t.clientX,y:t.clientY});
+  const frame=f=>{cancelAnimationFrame(raf);raf=requestAnimationFrame(f)};
+  lbSt.addEventListener('touchstart',e=>{
+    if(LB.busy)return;
+    if(e.touches.length===2){mode='pinch';const a=pt(e.touches[0]),b=pt(e.touches[1]);pd0=Math.hypot(a.x-b.x,a.y-b.y);z0=LB.zoom;
+      const r=curImg().getBoundingClientRect();c0={x:(a.x+b.x)/2,y:(a.y+b.y)/2,rx:r.left,ry:r.top};tx0=LB.tx;ty0=LB.ty;return}
+    const t=e.touches[0];x0=lastX=t.clientX;y0=t.clientY;t0=lastT=performance.now();dx=dy=0;vx=0;tx0=LB.tx;ty0=LB.ty;
+    mode=LB.zoom>1?'pan':'pending';
+  },{passive:true});
+  lbSt.addEventListener('touchmove',e=>{
+    if(!mode)return;e.preventDefault();
+    if(mode==='pinch'&&e.touches.length===2){const a=pt(e.touches[0]),b=pt(e.touches[1]);const z=Math.min(4,Math.max(1,z0*Math.hypot(a.x-b.x,a.y-b.y)/pd0));
+      // keep the point between the fingers fixed
+      const im=curImg(),bx=im.offsetLeft,by=im.offsetTop;const px=(c0.x-c0.rx)/z0,py=(c0.y-c0.ry)/z0;
+      LB.zoom=z;LB.tx=tx0+px*z0-px*z;LB.ty=ty0+py*z0-py*z;clampPan();frame(applyZoom);return}
+    const t=e.touches[0];dx=t.clientX-x0;dy=t.clientY-y0;const now=performance.now();vx=(t.clientX-lastX)/Math.max(1,now-lastT);lastX=t.clientX;lastT=now;
+    if(mode==='pending'){if(Math.abs(dx)<8&&Math.abs(dy)<8)return;mode=Math.abs(dx)>Math.abs(dy)?'swipe':(dy>0?'down':'swipe')}
+    if(mode==='swipe'){const edge=(dx>0&&LB.i===0)||(dx<0&&LB.i===LB.list.length-1);frame(()=>setTrack(edge?dx*0.3:dx,false))}
+    else if(mode==='down'){const k=Math.max(0,dy);frame(()=>{curImg().style.transform=`translate3d(${dx*0.4}px,${k}px,0) scale(${1-Math.min(k,400)/1600})`;
+      $('mLb').style.backgroundColor=`rgba(0,0,0,${Math.max(0.25,1-k/500)})`})}
+    else if(mode==='pan'){LB.tx=tx0+dx;LB.ty=ty0+dy;clampPan();frame(applyZoom)}
+  },{passive:false});
+  const end=e=>{
+    const m=mode;mode=null;cancelAnimationFrame(raf);
+    if(m==='pinch'){if(e.touches.length===1){mode='pan';x0=e.touches[0].clientX;y0=e.touches[0].clientY;tx0=LB.tx;ty0=LB.ty}if(LB.zoom<1.05)resetZoom();return}
+    if(m==='swipe'){const w=W();if((dx<-w*0.18||(vx<-0.45&&dx<-40))&&LB.i<LB.list.length-1)lbStep(1);else if((dx>w*0.18||(vx>0.45&&dx>40))&&LB.i>0)lbStep(-1);else setTrack(0,true);return}
+    if(m==='down'){const im=curImg();if(dy>120||(dy>40&&(performance.now()-t0)<250)){closeLb()}else{im.style.transition='transform .2s';im.style.transform='';$('mLb').style.backgroundColor='';setTimeout(()=>im.style.transition='',220)}return}
+    if(m==='pending'&&e.changedTouches.length){ // a tap: double-tap toggles zoom at that point
+      const now=performance.now(),t=e.changedTouches[0];
+      if(now-lastTap<300){lastTap=0;const im=curImg();
+        if(LB.zoom>1){im.style.transition='transform .2s';resetZoom()}
+        else{const r=im.getBoundingClientRect();const px=t.clientX-r.left,py=t.clientY-r.top;LB.zoom=2.5;LB.tx=-px*1.5;LB.ty=-py*1.5;clampPan();im.style.transition='transform .2s';applyZoom()}
+        setTimeout(()=>im.style.transition='',220)}
+      else lastTap=now}
+  };
+  lbSt.addEventListener('touchend',end);lbSt.addEventListener('touchcancel',e=>{mode=null;setTrack(0,true)});
+  // mouse: click on the dark area closes (desktop)
+  lbSt.addEventListener('click',e=>{if(!MOBILE&&e.target.classList.contains('lbSlide'))closeLb()});
 })();
 // close bottom sheets by tapping the dim background
 ['mAdd','mDl'].forEach(id=>$(id).addEventListener('click',e=>{if(e.target.id!==id)return;if(id==='mAdd')closeAdd();else if(!DL.running)closeM('mDl')}));
